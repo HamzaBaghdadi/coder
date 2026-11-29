@@ -26,6 +26,9 @@ public sealed class ExtensionSideBarView(string id, string title, string extensi
     /// <summary>The extension's icon file, when it has one (shown in its chat).</summary>
     public string? IconPath { get; init; }
 
+    /// <summary>In the primary side bar, beside Explorer (Solution Explorer), instead of the secondary one.</summary>
+    public bool IsPrimary { get; init; }
+
     /// <summary>That chat, once the workbench made it (<see cref="WorkbenchViewModel.AgentChat"/>).</summary>
     public Coder.Presentation.Agent.AgentViewModel? Chat { get; internal set; }
 

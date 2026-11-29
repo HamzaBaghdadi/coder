@@ -750,6 +750,18 @@ public sealed class ExtensionPanelView : Border
                 Foreground = Palette.TextMuted,
                 VerticalAlignment = VerticalAlignment.Center,
             });
+            if (item.Icon is { } icon)
+            {
+                var name = icon[(icon.IndexOf(':') + 1)..];
+                content.Children.Add(new Image
+                {
+                    Source = icon.StartsWith("folder:", StringComparison.Ordinal) ? FileIcons.ForFolder(name, hasChildren && expanded) : FileIcons.ForFile(name),
+                    Width = 16,
+                    Height = 16,
+                    VerticalAlignment = VerticalAlignment.Center,
+                });
+            }
+
             if (item.Badge is { } badge)
             {
                 content.Children.Add(new TextBlock { Text = badge.Text, Foreground = ColorOf(badge.Color), FontSize = Typography.CaptionSize, FontWeight = FontWeight.Bold, FontFamily = Typography.Code, MinWidth = 34, VerticalAlignment = VerticalAlignment.Center });

@@ -19,6 +19,12 @@ public sealed class VsCodeThemeTests : IDisposable
     public void Normalizes_css_hex_colors_to_argb(string value, string? expected) =>
         Assert.Equal(expected, VsCodeTheme.NormalizeColor(value));
 
+    [Theory]
+    [InlineData("vscode:sdras.night-owl/Night Owl", "theme:sdras.night-owl/Night Owl")] // saved before 0.10.0
+    [InlineData("theme:sdras.night-owl/Night Owl", "theme:sdras.night-owl/Night Owl")]
+    [InlineData("dark", "dark")]
+    public void Saved_theme_ids_carry_over(string saved, string now) => Assert.Equal(now, VsCodeThemeCatalog.MigrateId(saved));
+
     [Fact]
     public void Reads_jsonc_colors_and_token_rules()
     {
@@ -92,7 +98,7 @@ public sealed class VsCodeThemeTests : IDisposable
 
         Assert.Equal(2, entries.Count);
         var owl = entries.Single(e => e.Label == "Night Owl");
-        Assert.Equal("vscode:sdras.night-owl/Night Owl", owl.Id);
+        Assert.Equal("theme:sdras.night-owl/Night Owl", owl.Id);
         Assert.Equal("Night Owl 1.1.0", owl.Source);
         Assert.True(owl.IsDark);
         Assert.EndsWith(Path.Combine("sdras.night-owl-1.1.0", "themes", "owl.json"), owl.Path, StringComparison.Ordinal);

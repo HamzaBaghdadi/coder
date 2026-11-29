@@ -63,9 +63,45 @@ public sealed class ActivityBar : Border
         ViewItem(workbench, "search", SideBarView.Search, Icons.Search, "Search (Ctrl+Shift+F)");
         var scm = ViewItem(workbench, "scm", SideBarView.SourceControl, Icons.SourceControl, "Source Control (Ctrl+Shift+G)");
         WithBadge(scm, Badge(workbench.SourceControl, nameof(workbench.SourceControl.ChangeCount), () => workbench.SourceControl.ChangeCount));
+        ViewItem(workbench, "debug", SideBarView.RunAndDebug, Icons.RunAndDebug, "Run and Debug (Ctrl+Shift+D)");
         var extensions = ViewItem(workbench, "extensions", SideBarView.Extensions, Icons.Extensions, "Extensions (Ctrl+Shift+X)");
         WithBadge(extensions, Badge(workbench.Extensions, nameof(workbench.Extensions.UpdateCount), () => workbench.Extensions.UpdateCount));
         // The command palette lives on Ctrl+Shift+P and in the title bar (search box, cog menu), not here.
+
+        // Views extensions add to the primary side bar (Solution Explorer), added and removed live.
+        void Sync()
+        {
+            foreach (var id in _byId.Keys.Where(id => id.StartsWith(ExtensionPrefix, StringComparison.Ordinal)
+                                                      && workbench.SecondaryViews.All(v => !v.IsPrimary || ExtensionPrefix + v.Id != id)).ToList())
+            {
+                RemoveItem(id); // its extension was uninstalled
+            }
+
+            foreach (var view in workbench.SecondaryViews.Where(v => v.IsPrimary && !_byId.ContainsKey(ExtensionPrefix + v.Id)))
+            {
+                var id = view.Id;
+                AddItem(ExtensionPrefix + id, ExtensionIcon(workbench, view), view.Title, new RelayCommand(() => workbench.TogglePrimaryView(id)),
+                    () => workbench.IsSideBarVisible && workbench.ActiveSideBarView == SideBarView.ExtensionView && workbench.ActivePrimaryView == id, workbench);
+            }
+        }
+
+        workbench.SecondaryViews.CollectionChanged += (_, _) => Sync();
+        Sync();
+    }
+
+    /// <summary>Primary-bar ids of extension views carry this prefix, so they never clash with Coder's own ("explorer").</summary>
+    private const string ExtensionPrefix = "ext:";
+
+    /// <summary>An extension view's icon: its extension's, once loaded (the extensions glyph until then, or without one).</summary>
+    private static Panel ExtensionIcon(WorkbenchViewModel workbench, ExtensionSideBarView view)
+    {
+        var icon = new Panel { Children = { Glyph(Icons.Extensions) } };
+        if (workbench.Extensions.IconPathOf(view.ExtensionId) is { } path)
+        {
+            _ = LoadImageAsync(icon, path);
+        }
+
+        return icon;
     }
 
     /// <summary>The secondary side bar's bar: Coder Agent, then each view an extension adds (added and removed live).</summary>
@@ -77,21 +113,15 @@ public sealed class ActivityBar : Border
 
         void Sync()
         {
-            foreach (var id in bar._byId.Keys.Where(id => id != "agent" && workbench.SecondaryViews.All(v => v.Id != id)).ToList())
+            foreach (var id in bar._byId.Keys.Where(id => id != "agent" && workbench.SecondaryViews.All(v => v.Id != id || v.IsPrimary)).ToList())
             {
                 bar.RemoveItem(id); // its extension was uninstalled
             }
 
-            foreach (var view in workbench.SecondaryViews.Where(v => !bar._byId.ContainsKey(v.Id)))
+            foreach (var view in workbench.SecondaryViews.Where(v => !v.IsPrimary && !bar._byId.ContainsKey(v.Id)))
             {
                 var id = view.Id;
-                var icon = new Panel { Children = { Glyph(Icons.Extensions) } };
-                if (workbench.Extensions.IconPathOf(view.ExtensionId) is { } path)
-                {
-                    _ = LoadImageAsync(icon, path);
-                }
-
-                bar.AddItem(id, icon, view.Title, new RelayCommand(() => workbench.ToggleSecondaryView(id)),
+                bar.AddItem(id, ExtensionIcon(workbench, view), view.Title, new RelayCommand(() => workbench.ToggleSecondaryView(id)),
                     () => workbench.IsSecondarySideBarVisible && workbench.ActiveSecondaryView == id, workbench);
             }
         }

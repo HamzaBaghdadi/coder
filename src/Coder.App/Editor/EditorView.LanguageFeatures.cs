@@ -179,6 +179,7 @@ public sealed partial class EditorView
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        TrackBreakpointHover(null);
         if (_isOverBlame)
         {
             _isOverBlame = false;

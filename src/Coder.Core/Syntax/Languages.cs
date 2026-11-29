@@ -192,6 +192,12 @@ public static class Languages
         },
         new()
         {
+            // What git hands its editor (coder --wait): the message, with git's help in "#" lines it drops.
+            Id = "git-commit", DisplayName = "Git Commit Message", FileNames = ["COMMIT_EDITMSG", "MERGE_MSG", "TAG_EDITMSG", "SQUASH_MSG", "git-rebase-todo"],
+            IconColor = "#F97316", LineComment = "#", StringQuotes = string.Empty,
+        },
+        new()
+        {
             Id = "dockerfile", DisplayName = "Dockerfile", FileNames = ["Dockerfile", "Containerfile"], FileExtensions = [".dockerfile"], IconColor = "#38BDF8",
             LineComment = "#",
             Keywords = Words("from run cmd label maintainer expose env add copy entrypoint volume user workdir arg onbuild stopsignal healthcheck shell as", ignoreCase: true),

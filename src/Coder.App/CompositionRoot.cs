@@ -40,10 +40,10 @@ public static class CompositionRoot
             ? Path.GetDirectoryName(store.FilePath)!
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Coder");
 
-        // VS Code's themes, themes from extensions installed in Coder (they win), and loose theme files in "themes".
+        // Themes from extensions installed in Coder, and loose theme files in "themes".
         var extensions = new ExtensionStore(Path.Combine(dataFolder, "extensions"), Http);
         var themesFolder = Path.Combine(dataFolder, "themes");
-        var themes = new ThemeCatalog([.. VsCodeThemeCatalog.DefaultExtensionFolders(), extensions.Folder], themesFolder, extensions.IsDisabledFolder);
+        var themes = new ThemeCatalog([extensions.Folder], themesFolder, extensions.IsDisabledFolder);
         var userSettings = settings.Load();
         List<IExtensionSource> sources = []; // in this order in the results: Coder's own registry first
         if (userSettings.ExtensionRegistry is { Length: > 0 } registry)
@@ -77,7 +77,7 @@ public static class CompositionRoot
         var syncFolder = Path.Combine(dataFolder, "sync");
         if (OperatingSystem.IsWindows())
         {
-            workbench.EnableShellIntegration(ShellIntegration.ForThisApp()); // "Shell Command: Install 'coder' Command in PATH"
+            EnableWindowsIntegration(window, workbench);
         }
 
         var sync = workbench.EnableSettingsSync(
@@ -96,6 +96,8 @@ public static class CompositionRoot
         var extensionHost = workbench.EnableExtensionHost();
         window.Opened += (_, _) => _ = extensionHost.StartAsync();
         window.Opened += (_, _) => _ = workbench.Extensions.CheckForUpdatesAsync(); // quietly: newer versions get an Update button and a badge
+
+        ListenForOpenRequests(window, workbench, settings is JsonSettingsStore jsonStore ? jsonStore.FilePath : JsonSettingsStore.DefaultPath);
 
         if (args.Count > 0)
         {
@@ -129,11 +131,75 @@ public static class CompositionRoot
         return http;
     }
 
+    /// <summary>
+    /// "Set Up Coder in Windows": the terminal command (and its name), File Explorer's menu, git's editor.
+    /// Asked on the first start after installing.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void EnableWindowsIntegration(MainWindow window, WorkbenchViewModel workbench)
+    {
+        // The taskbar's right-click list: recent folders and "New Window".
+        window.Opened += (_, _) => JumpList.Update(workbench.RecentFolders);
+        workbench.RecentFolders.CollectionChanged += (_, _) => JumpList.Update(workbench.RecentFolders);
+
+        var shell = ShellIntegration.ForThisApp();
+        workbench.EnableShellIntegration(shell, () => ShellSetupDialog.ShowAsync(window, shell, firstRun: false));
+        if (Program.FirstRun)
+        {
+            window.Opened += async (_, _) =>
+            {
+                if (await ShellSetupDialog.ShowAsync(window, shell, firstRun: true) is { } message)
+                {
+                    workbench.StatusBar.Message = message;
+                }
+            };
+        }
+    }
+
+    /// <summary>
+    /// <c>coder --wait file</c> from a terminal (git's editor): this window opens the file, comes to the
+    /// front, and answers once the tab is closed. See <see cref="OpenRequests"/>.
+    /// </summary>
+    private static void ListenForOpenRequests(MainWindow window, WorkbenchViewModel workbench, string settingsPath)
+    {
+        var lastActive = DateTime.UtcNow.Ticks;
+        var folder = workbench.Explorer.RootPath ?? string.Empty;
+        window.Activated += (_, _) => Interlocked.Exchange(ref lastActive, DateTime.UtcNow.Ticks);
+        workbench.Explorer.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(workbench.Explorer.RootPath))
+            {
+                Volatile.Write(ref folder, workbench.Explorer.RootPath ?? string.Empty);
+            }
+        };
+
+        var server = new OpenRequestServer(
+            settingsPath,
+            () => (Interlocked.Read(ref lastActive), Volatile.Read(ref folder)),
+            (paths, cancellationToken) => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+                {
+                    window.WindowState = Avalonia.Controls.WindowState.Normal;
+                }
+
+                window.Activate();
+                await Task.WhenAll(paths.Select(path => workbench.OpenAndWaitAsync(path, cancellationToken)));
+            }));
+        server.Start();
+        window.Closed += (_, _) => server.Dispose();
+    }
+
     /// <summary><c>coder &lt;folder&gt;</c> opens a folder, <c>coder &lt;file&gt;</c> opens a file.</summary>
     private static void OpenFromCommandLine(WorkbenchViewModel workbench, IReadOnlyList<string> args)
     {
         foreach (var arg in args)
         {
+            if (arg == JumpList.NewWindowArgument)
+            {
+                continue; // an empty window: having an argument at all already skips restoring the last folder
+            }
+
             var path = Path.GetFullPath(arg);
             if (Directory.Exists(path))
             {

@@ -20,6 +20,18 @@ public sealed class ImageTabViewModel(string path) : TabViewModel
         set => SetProperty(ref _filePath, value);
     }
 
+    private int _version;
+
+    /// <summary>Changes when the image should be read from disk again (its file may have been rewritten).</summary>
+    public int Version
+    {
+        get => _version;
+        private set => SetProperty(ref _version, value);
+    }
+
+    /// <summary>Asks the view to decode the file again.</summary>
+    public void Reload() => Version++;
+
     /// <summary>True for files shown as images rather than text (SVG stays text, as in VS Code).</summary>
     public static bool IsImage(string path) => Extensions.Contains(Path.GetExtension(path));
 }

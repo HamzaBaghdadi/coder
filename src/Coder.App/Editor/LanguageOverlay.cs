@@ -255,6 +255,17 @@ public sealed class LanguageOverlay : Canvas
         var generation = ++_hoverGeneration;
         var diagnostics = tab.Diagnostics.Where(marker => marker.Contains(offset)).ToList();
         var hover = await _workbench.Languages.HoverAsync(tab, offset, CancellationToken.None);
+
+        // Paused in the debugger: the value of the expression under the pointer comes first, as in VS Code.
+        if (_workbench.Debug.IsPaused && HoverExpression(tab.Document.GetText(), offset) is { } expression
+            && await _workbench.Debug.HoverValueAsync(expression) is { } value)
+        {
+            var shown = $"```\n{expression} = {value}\n```";
+            hover = hover is null
+                ? new Coder.Core.Lsp.HoverInfo(shown, true, null)
+                : hover with { Text = $"{shown}\n\n---\n\n{(hover.IsMarkdown ? hover.Text : $"```\n{hover.Text}\n```")}", IsMarkdown = true };
+        }
+
         if (generation != _hoverGeneration || !ReferenceEquals(tab, _workbench.Editors.ActiveEditor)
             || !_hover.Show(diagnostics, hover, tab.Language) || _editor.CharacterBounds(offset, this) is not { } word)
         {
@@ -272,6 +283,34 @@ public sealed class LanguageOverlay : Canvas
 
         SetLeft(_hover, Math.Clamp(word.Left - 8, 0, Math.Max(0, Bounds.Width - size.Width)));
         SetTop(_hover, top);
+    }
+
+    /// <summary>
+    /// The expression the debugger evaluates for a hover: the identifier under the pointer with the member
+    /// chain before it (<c>order.Customer.Name</c> when pointing at <c>Name</c>); null off an identifier.
+    /// </summary>
+    internal static string? HoverExpression(string text, int offset)
+    {
+        static bool IsWord(char c) => char.IsLetterOrDigit(c) || c is '_' or '@' or '$';
+        if (offset < 0 || offset >= text.Length || !IsWord(text[offset]))
+        {
+            return null;
+        }
+
+        var end = offset;
+        while (end < text.Length && IsWord(text[end]))
+        {
+            end++;
+        }
+
+        var start = offset;
+        while (start > 0 && (IsWord(text[start - 1]) || (text[start - 1] == '.' && start > 1 && IsWord(text[start - 2]))))
+        {
+            start--;
+        }
+
+        var expression = text[start..end];
+        return char.IsDigit(expression[0]) ? null : expression;
     }
 
     /// <summary>The inline blame was hovered: its card, above the annotation (below it near the top).</summary>

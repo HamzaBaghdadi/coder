@@ -41,6 +41,7 @@ public sealed partial class EditorView
         {
             DrawConflicts(context, firstLine, lastLine, bounds.Width);
             DrawCurrentLines(context, visible, bounds.Width);
+            DrawExecutionLine(context, firstLine, lastLine, bounds.Width);
             DrawSearchMatches(context, firstLine, lastLine);
             DrawSelections(context, visible, firstLine, lastLine);
             DrawIndentGuides(context, firstLine, lastLine, textLeft);
@@ -271,6 +272,7 @@ public sealed partial class EditorView
 
         DrawLineChanges(context, firstLine, lastLine);
         DrawFoldControls(context, firstLine, lastLine);
+        DrawBreakpoints(context, firstLine, lastLine);
     }
 
     /// <summary>

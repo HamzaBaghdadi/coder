@@ -12,7 +12,7 @@ using Coder.Presentation.Workbench;
 namespace Coder.App.Workbench;
 
 /// <summary>
-/// The panel under the editors. Its top bar switches between Problems, Terminal and References, shows the active
+/// The panel under the editors. Its top bar switches between Problems, Terminal, Debug Console and References, shows the active
 /// view's own buttons (the terminal's new and kill) at the right, and closes the panel.
 /// </summary>
 public sealed class BottomPanel : DockPanel
@@ -47,6 +47,10 @@ public sealed class BottomPanel : DockPanel
             .BindClass("active", workbench, w => IsActive(w, PanelView.References));
         var references = new ReferencesView(workbench.References);
         references.Bind(IsVisibleProperty, workbench, x => x.ActivePanel, view => view == PanelView.References);
+        var debugConsoleTab = ViewTab("Debug Console", () => workbench.ShowPanel(PanelView.DebugConsole))
+            .BindClass("active", workbench, w => IsActive(w, PanelView.DebugConsole));
+        var debugConsole = new DebugConsoleView(workbench.Debug);
+        debugConsole.Bind(IsVisibleProperty, workbench, x => x.ActivePanel, view => view == PanelView.DebugConsole);
 
         var header = new Border
         {
@@ -59,14 +63,14 @@ public sealed class BottomPanel : DockPanel
                 Children =
                 {
                     new FlatButton(Icons.Close, "Hide Panel") { Command = new RelayCommand(() => workbench.IsPanelVisible = false) }.Dock(Dock.Right),
-                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.XXS, Margin = new Thickness(0, 0, Spacing.M, 0), Children = { problemsTab, terminalTab, referencesTab } }.Dock(Dock.Left),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.XXS, Margin = new Thickness(0, 0, Spacing.M, 0), Children = { problemsTab, terminalTab, debugConsoleTab, referencesTab } }.Dock(Dock.Left),
                     terminal.Toolbar,
                 },
             },
         };
 
         Children.Add(header.Dock(Dock.Top));
-        Children.Add(new Panel { Children = { terminal, problems, references } });
+        Children.Add(new Panel { Children = { terminal, problems, debugConsole, references } });
     }
 
     /// <summary>A text tab; the active one is a filled pill in primary text (see the "panel-tab" styles).</summary>

@@ -35,7 +35,7 @@ public sealed class JsonSettingsStore(string filePath) : ISettingsStore
     private static UserSettings Repair(UserSettings settings) => settings with
     {
         RecentFolders = settings.RecentFolders ?? [],
-        ColorTheme = settings.ColorTheme ?? "dark",
+        ColorTheme = Coder.Core.Themes.VsCodeThemeCatalog.MigrateId(settings.ColorTheme ?? "dark"),
         LanguageServers = (settings.LanguageServers ?? [])
             .Where(server => server is not null)
             .Select(server => server with

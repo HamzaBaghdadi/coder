@@ -228,7 +228,7 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
         item.Installed is { } installed ? _pickTheme(ThemePrefix(installed.Id)) : Task.CompletedTask;
 
     /// <summary>The theme catalog's ids for an extension's themes start with this.</summary>
-    public static string ThemePrefix(string extensionId) => $"vscode:{extensionId}/";
+    public static string ThemePrefix(string extensionId) => $"{Coder.Core.Themes.VsCodeThemeCatalog.IdPrefix}{extensionId}/";
 
     private void OnStoreChanged(object? sender, EventArgs e)
     {

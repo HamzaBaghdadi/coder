@@ -65,38 +65,6 @@ public sealed class ThemeTests
         Assert.Empty(settings.LanguageServers);
     }
 
-    /// <summary>
-    /// Every VS Code theme on this machine (VS Code's own and installed extensions') loads and converts to
-    /// a theme whose every token is a valid color. Skipped where VS Code isn't installed.
-    /// </summary>
-    [AvaloniaFact]
-    public void Every_installed_vs_code_theme_converts()
-    {
-        RegisterAllTokens();
-        var entries = Coder.Core.Themes.VsCodeThemeCatalog.Discover(Coder.Core.Themes.VsCodeThemeCatalog.DefaultExtensionFolders(), null);
-        if (entries.Count == 0)
-        {
-            Assert.Skip("No VS Code themes on this machine.");
-            return;
-        }
-
-        var failures = new List<string>();
-        foreach (var entry in entries)
-        {
-            try
-            {
-                var theme = VsCodeThemeConverter.Convert(Coder.Core.Themes.VsCodeTheme.Load(entry.Path), entry);
-                failures.AddRange(Palette.TokenNames.Where(token => !VsCodeThemeConverter.IsColor(theme[token])).Select(token => $"{entry.Label}: {token} = {theme[token]}"));
-            }
-            catch (Exception exception) when (exception is IOException or System.Text.Json.JsonException)
-            {
-                failures.Add($"{entry.Label} ({entry.Path}): {exception.Message}");
-            }
-        }
-
-        Assert.Empty(failures);
-    }
-
     /// <summary>Syntax and terminal tokens register when their classes first load.</summary>
     private static void RegisterAllTokens()
     {

@@ -23,6 +23,12 @@ public enum SideBarView
     Search,
     SourceControl,
     Extensions,
+
+    /// <summary>Run and Debug: start debugging, the variables, watches, call stack and breakpoints.</summary>
+    RunAndDebug,
+
+    /// <summary>A view an extension adds to the primary side bar (Solution Explorer): <see cref="WorkbenchViewModel.ActivePrimaryView"/>.</summary>
+    ExtensionView,
 }
 
 /// <summary>The views of the bottom panel.</summary>
@@ -31,6 +37,9 @@ public enum PanelView
     Problems,
     Terminal,
     References,
+
+    /// <summary>The Debug Console: the debugged program's output, and expressions to evaluate while paused.</summary>
+    DebugConsole,
 }
 
 /// <summary>Root view model: owns the workbench parts, the commands that connect them, and the session state.</summary>
@@ -99,6 +108,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         StatusBar = new StatusBarViewModel(Editors);
         Find = new FindViewModel(Editors);
         Languages = new LanguageServices(languageServers, Editors, () => Explorer.RootPath, CustomLanguageServers, () => ExtensionHost?.LanguageServers ?? []);
+        Debug = new Coder.Presentation.Debugging.DebugViewModel(this, new Coder.Core.Debugging.BreakpointStore(null));
         Languages.Notice += (_, message) => StatusBar.Message = message;
         Completion = new CompletionViewModel(Languages, Editors, new Coder.Core.Snippets.SnippetCatalog(_extensionStore), () => Explorer.RootPath);
         SignatureHelp = new SignatureHelpViewModel(Languages, Editors);
@@ -225,16 +235,28 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             }
         };
         RegisterCommands();
+        RegisterDebugCommands();
     }
 
     /// <summary>
     /// "Shell Command: Install 'coder' Command in PATH" (and "Open with Coder" in File Explorer), like VS
     /// Code's; the installer does it too. Only where the app provides it (Windows).
     /// </summary>
-    public void EnableShellIntegration(IShellIntegration shell)
+    /// <param name="configure">Shows "Set Up Coder in Windows" (every choice) and returns what to tell the user, or null.</param>
+    public void EnableShellIntegration(IShellIntegration shell, Func<Task<string?>>? configure = null)
     {
         Register(CommandIds.InstallShellCommand, "Shell Command", "Install 'coder' Command in PATH and 'Open with Coder'", null, () => StatusBar.Message = shell.Install());
         Register(CommandIds.UninstallShellCommand, "Shell Command", "Uninstall 'coder' Command from PATH and 'Open with Coder'", null, () => StatusBar.Message = shell.Uninstall());
+        if (configure is not null)
+        {
+            Register(CommandIds.ConfigureShellIntegration, "Preferences", "Set Up Coder in Windows (Command, Explorer Menu, Git Editor)…", null, async () =>
+            {
+                if (await configure() is { } message)
+                {
+                    StatusBar.Message = message;
+                }
+            });
+        }
     }
 
     /// <summary>Settings Sync (sign in with GitHub); null until <see cref="EnableSettingsSync"/> (tests leave it off).</summary>
@@ -292,6 +314,9 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     /// <summary>Runs extension programs (null until <see cref="EnableExtensionHost"/>).</summary>
     public Coder.Presentation.Extensions.ExtensionHost? ExtensionHost { get; private set; }
 
+    /// <summary>Run and Debug: sessions, breakpoints, the Debug Console.</summary>
+    public Coder.Presentation.Debugging.DebugViewModel Debug { get; }
+
     /// <summary>
     /// Lets installed extensions run their programs, with the <see cref="Coder.Presentation.Extensions.EditorApi"/>.
     /// Their commands are registered at once; call <see cref="Coder.Presentation.Extensions.ExtensionHost.StartAsync"/>
@@ -321,6 +346,15 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             if (ActiveSecondaryView is { } id && SecondaryViews.All(v => v.Id != id))
             {
                 ActiveSecondaryView = null; // its extension was uninstalled
+            }
+
+            if (ActivePrimaryView is { } primary && SecondaryViews.All(v => v.Id != primary))
+            {
+                ActivePrimaryView = null;
+                if (ActiveSideBarView == SideBarView.ExtensionView)
+                {
+                    ActiveSideBarView = SideBarView.Explorer;
+                }
             }
         };
         return ExtensionHost;
@@ -536,7 +570,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Settings.TrimTrailingWhitespace = synced.TrimTrailingWhitespace;
         Settings.InsertFinalNewline = synced.InsertFinalNewline;
         Editors.ReapplyOptions();
-        ColorTheme = synced.ColorTheme ?? ColorTheme;
+        ColorTheme = synced.ColorTheme is { } syncedTheme ? Coder.Core.Themes.VsCodeThemeCatalog.MigrateId(syncedTheme) : ColorTheme;
         IsSideBarOnRight = synced.SideBarLocation == "right";
         ActivityBarLocation = synced.ActivityBarLocation ?? "side";
         Settings.ActivityBarOrder = synced.ActivityBarOrder ?? [];
@@ -788,7 +822,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     [
         new ChoiceSetting("Appearance", "Color Theme", "The colors of the whole window. \"Follow system\" switches with Windows' light or dark mode.",
             [new("dark", "Obsidian (dark)"), new("light", "Daylight (light)"), new("hc-dark", "High Contrast Dark"), new("hc-light", "High Contrast Light"), new("system", "Follow system")],
-            () => ColorTheme, value => ColorTheme = value) { Keywords = "dark light theme colour vs code monokai" }
+            () => ColorTheme, value => ColorTheme = value) { Keywords = "dark light theme colour monokai" }
             .WithOptionsFrom(FindInstalledThemeOptionsAsync),
         new ChoiceSetting("Appearance", "Primary Side Bar Position", "Which side the Explorer, Search and Source Control are on. The secondary side bar takes the other side.",
             [new("left", "Left"), new("right", "Right")],
@@ -1004,7 +1038,39 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     public string? ActiveSecondaryView
     {
         get => _activeSecondaryView;
-        set => SetProperty(ref _activeSecondaryView, value is not null && SecondaryViews.All(v => v.Id != value) ? null : value);
+        set => SetProperty(ref _activeSecondaryView, value is not null && SecondaryViews.All(v => v.Id != value || v.IsPrimary) ? null : value);
+    }
+
+    private string? _activePrimaryView;
+
+    /// <summary>The extension view the primary side bar shows when <see cref="ActiveSideBarView"/> is <see cref="SideBarView.ExtensionView"/>.</summary>
+    public string? ActivePrimaryView
+    {
+        get => _activePrimaryView;
+        private set => SetProperty(ref _activePrimaryView, value);
+    }
+
+    /// <summary>Opens the primary side bar on an extension's view there (Solution Explorer).</summary>
+    public void ShowPrimaryView(string id)
+    {
+        if (SecondaryViews.Any(v => v.Id == id && v.IsPrimary))
+        {
+            ActivePrimaryView = id;
+            ShowSideBarView(SideBarView.ExtensionView);
+        }
+    }
+
+    /// <summary>Clicking an extension view's icon in the activity bar: shows it, or hides the side bar if it is the one showing.</summary>
+    public void TogglePrimaryView(string id)
+    {
+        if (IsSideBarVisible && ActiveSideBarView == SideBarView.ExtensionView && ActivePrimaryView == id)
+        {
+            IsSideBarVisible = false;
+        }
+        else
+        {
+            ShowPrimaryView(id);
+        }
     }
 
     /// <summary>Opens the secondary side bar on a view (null: Coder Agent).</summary>
@@ -1192,6 +1258,47 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         }
     }
 
+    /// <summary>
+    /// <c>coder --wait file</c> (git's editor): opens the file and completes once its tab is closed. A tab
+    /// of it that is already open is read again first, since the caller has just written the file.
+    /// </summary>
+    public async Task OpenAndWaitAsync(string path, CancellationToken cancellationToken = default)
+    {
+        if (Editors.FindTab(path) is { IsDirty: false } stale)
+        {
+            await Editors.CloseAsync(stale);
+        }
+
+        await OpenFileAsync(path);
+        var tab = Editors.Tabs.FirstOrDefault(t => t.FilePath is { } file && Coder.Core.Lsp.DocumentUri.PathComparer.Equals(file, path));
+        if (tab is null)
+        {
+            return; // it couldn't be opened (the status bar says why): the caller goes on with the file as it is
+        }
+
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void OnTabsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            if (!Editors.Tabs.Contains(tab))
+            {
+                closed.TrySetResult();
+            }
+        }
+
+        Editors.Tabs.CollectionChanged += OnTabsChanged;
+        try
+        {
+            await using (cancellationToken.Register(() => closed.TrySetCanceled(cancellationToken)))
+            {
+                await closed.Task;
+            }
+        }
+        finally
+        {
+            Editors.Tabs.CollectionChanged -= OnTabsChanged;
+        }
+    }
+
     public void OpenFolder(string path)
     {
         if (!Directory.Exists(path))
@@ -1236,6 +1343,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     /// <summary>Stops the language servers politely before the app exits.</summary>
     public async ValueTask DisposeAsync()
     {
+        await Debug.ShutdownAsync(); // a debugged program doesn't outlive Coder
         Extensions.Dispose();
         Updates.OnExit(); // a downloaded update installs after Coder exits
         Updates.Dispose();
@@ -1762,6 +1870,66 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.OpenPreview, "View", "Open Preview (Markdown, SVG)", "Ctrl+Shift+V", OpenPreviewAsync);
         Register(CommandIds.OpenPreviewSource, "View", "Open Preview Source", null, OpenPreviewSourceAsync);
         Register(CommandIds.RestartLanguageServers, "Languages", "Restart Language Servers", null, Languages.RestartAsync);
+    }
+
+    /// <summary>Run and Debug, with VS Code's keys.</summary>
+    private void RegisterDebugCommands()
+    {
+        Register(CommandIds.ShowRunAndDebug, "View", "Show Run and Debug", "Ctrl+Shift+D", () => ShowSideBarView(SideBarView.RunAndDebug));
+        Register(CommandIds.ShowDebugConsole, "View", "Show Debug Console", "Ctrl+Shift+Y", () => ShowPanel(PanelView.DebugConsole));
+        Register(CommandIds.StartDebugging, "Debug", "Start Debugging / Continue", "F5", () => Debug.StartOrContinueAsync());
+        Register(CommandIds.RunWithoutDebugging, "Debug", "Run Without Debugging", "Ctrl+F5", () => Debug.StartOrContinueAsync(noDebug: true));
+        Register(CommandIds.StopDebugging, "Debug", "Stop", "Shift+F5", Debug.StopAsync);
+        Register(CommandIds.RestartDebugging, "Debug", "Restart", "Ctrl+Shift+F5", Debug.RestartAsync);
+        Register(CommandIds.ContinueDebugging, "Debug", "Continue", null, Debug.ContinueAsync);
+        Register(CommandIds.PauseDebugging, "Debug", "Pause", "F6", Debug.PauseAsync);
+        Register(CommandIds.StepOver, "Debug", "Step Over", "F10", Debug.StepOverAsync);
+        Register(CommandIds.StepInto, "Debug", "Step Into", "F11", Debug.StepIntoAsync);
+        Register(CommandIds.StepOut, "Debug", "Step Out", "Shift+F11", Debug.StepOutAsync);
+        Register(CommandIds.ToggleBreakpoint, "Debug", "Toggle Breakpoint", "F9", Debug.ToggleBreakpointAtCaret);
+        Register(CommandIds.RemoveAllBreakpoints, "Debug", "Remove All Breakpoints", null, Debug.Breakpoints.RemoveAll);
+        Register(CommandIds.AddWatch, "Debug", "Add to Watch", null, () =>
+        {
+            if (Editors.ActiveEditor?.Editor.SelectedText is { Length: > 0 } selected)
+            {
+                Debug.AddWatch(selected);
+            }
+
+            ShowSideBarView(SideBarView.RunAndDebug);
+        });
+        Register(CommandIds.OpenLaunchJson, "Debug", "Open launch.json", null, OpenLaunchJsonAsync);
+    }
+
+    /// <summary>Opens the folder's .coder/launch.json, writing a starting one when there is none.</summary>
+    private async Task OpenLaunchJsonAsync()
+    {
+        if (Explorer.RootPath is not { } root)
+        {
+            StatusBar.Message = "Open a folder to configure debugging.";
+            return;
+        }
+
+        var path = Coder.Core.Debugging.LaunchConfigurations.PathFor(root);
+        if (!File.Exists(path))
+        {
+            var type = ExtensionHost?.DebugAdapters is { Count: > 0 } adapters ? adapters[0].Type : "coreclr";
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, $$"""
+                {
+                  "version": "0.2.0",
+                  "configurations": [
+                    {
+                      "name": "Launch",
+                      "type": "{{type}}",
+                      "request": "launch"
+                    }
+                  ]
+                }
+
+                """);
+        }
+
+        await OpenFileAsync(path);
     }
 
     private void Register(string id, string category, string title, string? keys, Func<Task> execute) =>

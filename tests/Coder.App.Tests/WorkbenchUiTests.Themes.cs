@@ -116,7 +116,7 @@ public sealed partial class WorkbenchUiTests
             await workbench.Palette.AcceptAsync(ember);
             Dispatcher.UIThread.RunJobs();
 
-            Assert.Equal("vscode:someone.ember/Ember", workbench.ColorTheme);
+            Assert.Equal("theme:someone.ember/Ember", workbench.ColorTheme);
             Assert.Equal("Ember", Palette.Current.Name);
 
             // The settings page's Color Theme list holds the installed themes too, with the current one selected.
@@ -148,7 +148,7 @@ public sealed partial class WorkbenchUiTests
             Assert.Equal(ColorThemes.Daylight["TextPrimary"], Palette.Current["TextPrimary"]);
 
             // A theme that has gone (extension uninstalled) falls back to Obsidian and says so.
-            workbench.ColorTheme = "vscode:someone.gone/Gone";
+            workbench.ColorTheme = "theme:someone.gone/Gone";
             Assert.Same(ColorThemes.MidnightBlue, Palette.Current);
             Assert.Contains("couldn't be loaded", workbench.StatusBar.Message, StringComparison.Ordinal);
         }

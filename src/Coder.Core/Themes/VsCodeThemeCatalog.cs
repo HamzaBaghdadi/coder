@@ -2,18 +2,18 @@ using System.Text.Json;
 
 namespace Coder.Core.Themes;
 
-/// <summary>A VS Code theme that can be used: where it came from and its file.</summary>
+/// <summary>A color theme that can be used: where it came from and its file.</summary>
 /// <param name="Id">Stable across extension updates (the extension's id and the theme's label), for settings.</param>
-/// <param name="Source">"Dark Modern (VS Code)", the extension's name, or "Theme file".</param>
-/// <param name="UiTheme">VS Code's base: "vs-dark", "vs", "hc-black" or "hc-light".</param>
+/// <param name="Source">The extension's name, or "Theme file".</param>
+/// <param name="UiTheme">The theme format's base: "vs-dark", "vs", "hc-black" or "hc-light".</param>
 public sealed record VsCodeThemeEntry(string Id, string Label, string Source, string UiTheme, string Path)
 {
     public bool IsDark => UiTheme is "vs-dark" or "hc-black";
 }
 
 /// <summary>
-/// Finds VS Code color themes on this machine, without VS Code running: the themes built into VS Code
-/// (Dark Modern, Monokai, Solarized…), themes from installed VS Code extensions, and loose
+/// Finds the color themes Coder can use: themes from extensions installed in Coder (the common theme format
+/// that Open VSX themes use), and loose
 /// <c>.json</c> theme files dropped in Coder's own themes folder.
 /// </summary>
 public static class VsCodeThemeCatalog
@@ -64,54 +64,12 @@ public static class VsCodeThemeCatalog
         return entries.Values.OrderBy(e => e.Label, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
-    /// <summary>Where VS Code keeps its built-in and installed extensions on this machine (the folders that exist).</summary>
-    public static IReadOnlyList<string> DefaultExtensionFolders()
-    {
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var programs = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        string[] installs =
-        [
-            Path.Combine(local, "Programs", "Microsoft VS Code"),
-            Path.Combine(programs, "Microsoft VS Code"),
-            "/Applications/Visual Studio Code.app/Contents",
-            "/usr/share/code",
-        ];
-        string[] marketplace =
-        [
-            // Installed from the marketplace (VS Code, Insiders, VSCodium).
-            Path.Combine(home, ".vscode", "extensions"),
-            Path.Combine(home, ".vscode-insiders", "extensions"),
-            Path.Combine(home, ".vscode-oss", "extensions"),
-        ];
-        return installs.SelectMany(BuiltInExtensionFolders).Concat(marketplace.Where(Directory.Exists)).ToList();
-    }
+    /// <summary>The prefix of a theme id from an extension: <c>theme:publisher.name/Label</c>.</summary>
+    public const string IdPrefix = "theme:";
 
-    /// <summary>
-    /// VS Code's own extensions (its themes): in <c>resources/app/extensions</c> of the install, or, in
-    /// newer Windows installs, of a folder per version inside it (oldest first, so the newest wins).
-    /// </summary>
-    private static IEnumerable<string> BuiltInExtensionFolders(string install)
-    {
-        if (!Directory.Exists(install))
-        {
-            return [];
-        }
-
-        string[] direct = [Path.Combine(install, "resources", "app", "extensions"), Path.Combine(install, "Resources", "app", "extensions")];
-        try
-        {
-            var versioned = Directory.EnumerateDirectories(install)
-                .Select(version => Path.Combine(version, "resources", "app", "extensions"))
-                .Where(Directory.Exists)
-                .OrderBy(Directory.GetLastWriteTimeUtc);
-            return direct.Where(Directory.Exists).Concat(versioned).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            return direct.Where(Directory.Exists).ToList();
-        }
-    }
+    /// <summary>A saved theme id as it is now: ids saved by Coder before 0.10.0 began with <c>vscode:</c>.</summary>
+    public static string MigrateId(string id) =>
+        id.StartsWith("vscode:", StringComparison.Ordinal) ? IdPrefix + id["vscode:".Length..] : id;
 
     private static IEnumerable<VsCodeThemeEntry> FromExtension(string folder)
     {
@@ -131,9 +89,8 @@ public static class VsCodeThemeCatalog
             }
 
             var strings = LocalizedStrings(folder);
-            var extensionId = $"{String(root, "publisher") ?? "vscode"}.{String(root, "name") ?? Path.GetFileName(folder)}";
+            var extensionId = $"{String(root, "publisher") ?? "unknown"}.{String(root, "name") ?? Path.GetFileName(folder)}";
             var source = Localize(String(root, "displayName"), strings) ?? String(root, "name") ?? Path.GetFileName(folder);
-            var builtIn = String(root, "publisher") == "vscode";
             var result = new List<VsCodeThemeEntry>();
             foreach (var theme in themes.EnumerateArray())
             {
@@ -145,9 +102,9 @@ public static class VsCodeThemeCatalog
                 }
 
                 result.Add(new VsCodeThemeEntry(
-                    $"vscode:{extensionId}/{label}",
+                    $"{IdPrefix}{extensionId}/{label}",
                     label,
-                    builtIn ? "Built into VS Code" : source,
+                    source,
                     String(theme, "uiTheme") ?? "vs-dark",
                     Path.GetFullPath(Path.Combine(folder, path))));
             }

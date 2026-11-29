@@ -51,7 +51,7 @@ public sealed partial class WorkbenchUiTests
             var choice = Assert.Single(workbench.Palette.Items);
             Assert.Equal("Acme Ember", choice.Label);
             await choice.Accept();
-            Assert.Equal("vscode:acme.ember/Acme Ember", workbench.ColorTheme);
+            Assert.Equal("theme:acme.ember/Acme Ember", workbench.ColorTheme);
             workbench.Palette.Close();
             Dispatcher.UIThread.RunJobs();
             Save(window, "extensions-installed");

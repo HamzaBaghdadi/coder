@@ -221,6 +221,33 @@ public sealed class CodeEditor : ScrollViewer
     }
 
 
+    /// <summary>Breakpoints in the gutter (a click there toggles one) and the line where debugging is paused.</summary>
+    public void SetDebugging(Coder.Presentation.Debugging.DebugViewModel debug)
+    {
+        bool IsThisFile(string? path) => Tab is { FilePath: { } file } && path is not null && Coder.Core.Lsp.DocumentUri.PathComparer.Equals(file, path);
+        debug.BreakpointsChanged += (_, path) =>
+        {
+            if (IsThisFile(path))
+            {
+                _view.InvalidateVisual();
+            }
+        };
+        debug.ExecutionLineChanged += (_, _) => _view.InvalidateVisual();
+        _view.BreakpointToggleRequested += (_, line) =>
+        {
+            if (Tab is { FilePath: { } path })
+            {
+                debug.Breakpoints.Toggle(path, line);
+            }
+        };
+        _view.SetDebugSource(
+            line => Tab is { FilePath: { } path } && debug.Breakpoints.At(path, line) is { } breakpoint
+                ? !breakpoint.Enabled ? BreakpointGlyph.Disabled
+                    : string.IsNullOrWhiteSpace(breakpoint.Condition) ? BreakpointGlyph.Enabled : BreakpointGlyph.Conditional
+                : BreakpointGlyph.None,
+            () => debug.ExecutionLine is { } stop && IsThisFile(stop.Path) ? stop.Line : null);
+    }
+
     /// <summary>Shows extensions' end-of-line decorations for this file; repaints when its decorations change.</summary>
     public void SetDecorations(Coder.Presentation.Editors.LineDecorations decorations)
     {

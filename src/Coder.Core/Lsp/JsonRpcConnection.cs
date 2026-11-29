@@ -303,7 +303,7 @@ public sealed class JsonRpcConnection : IDisposable
     }
 
     /// <summary>Reads <c>Content-Length</c> framed message bodies.</summary>
-    private sealed class FrameReader(Stream stream)
+    internal sealed class FrameReader(Stream stream)
     {
         private readonly byte[] _buffer = new byte[64 * 1024];
         private int _start;

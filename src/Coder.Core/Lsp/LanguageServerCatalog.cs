@@ -32,6 +32,12 @@ public sealed record LanguageServerDefinition(
     /// folder, so two extensions never share (or break) each other's packages. It never falls back to PATH.
     /// </summary>
     public ManagedServers? Home { get; init; }
+
+    /// <summary>The main server for its languages, in place of the built-in one (an extension's, such as C#'s Roslyn).</summary>
+    public bool Primary { get; init; }
+
+    /// <summary>Variables added to the server's environment (an extension program's <c>CODER_EXTENSION_FOLDER</c>...).</summary>
+    public IReadOnlyDictionary<string, string?>? Environment { get; init; }
 }
 
 /// <summary>Well-known language servers. Each is used when its command is installed.</summary>

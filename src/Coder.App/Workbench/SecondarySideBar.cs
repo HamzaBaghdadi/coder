@@ -76,7 +76,7 @@ public sealed class SecondarySideBar : Border
             _chats.Remove(id);
         }
 
-        foreach (var view in _workbench.SecondaryViews.Where(v => !_views.ContainsKey(v.Id) && !_chats.ContainsKey(v.Id)))
+        foreach (var view in _workbench.SecondaryViews.Where(v => !v.IsPrimary && !_views.ContainsKey(v.Id) && !_chats.ContainsKey(v.Id)))
         {
             if (_workbench.AgentChat(view) is { } chat)
             {

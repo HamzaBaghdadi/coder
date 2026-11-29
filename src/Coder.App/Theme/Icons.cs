@@ -78,4 +78,15 @@ public static class Icons
     // arrow out of its corner (open in a new window, after Lucide's "external-link"; both ISC license).
     public static readonly Geometry OpenHere = Geometry.Parse("M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4 M10 17l5-5l-5-5 M15 12H3");
     public static readonly Geometry NewWindow = Geometry.Parse("M15 3h6v6 M10 14L21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6");
+    // Run and Debug: a play triangle with a small bug at its foot; the debug toolbar's actions.
+    public static readonly Geometry RunAndDebug = Geometry.Parse("M9 4v9.5 M9 4l9 6l-4.5 3 M6.5 14.5a2.5 2.5 0 0 1 5 0v3a2.5 2.5 0 0 1-5 0Z M9 14.5v5.5 M4.5 16h2 M11.5 16h2 M4.5 19.5l2-1 M13.5 19.5l-2-1");
+    public static readonly Geometry Play = Geometry.Parse("M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7Z");
+    public static readonly Geometry Continue = Geometry.Parse("M5.5 5v14 M9.5 5.6v12.8a.7.7 0 0 0 1.1.6l9-6.4a.7.7 0 0 0 0-1.2l-9-6.4a.7.7 0 0 0-1.1.6Z");
+    public static readonly Geometry Pause = Geometry.Parse("M8.5 5v14 M15.5 5v14");
+    public static readonly Geometry StepOver = Geometry.Parse("M4 12a8 8 0 0 1 14.5-4.6 M19 3.5v4.5h-4.5 M12 16a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 1 0 0-3.5Z");
+    public static readonly Geometry StepInto = Geometry.Parse("M12 3v10 M8 9.5l4 4l4-4 M12 16.5a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 1 0 0-3.5Z");
+    public static readonly Geometry StepOut = Geometry.Parse("M12 13.5V3.5 M8 7.5l4-4l4 4 M12 16.5a1.75 1.75 0 1 0 0 3.5a1.75 1.75 0 1 0 0-3.5Z");
+    public static readonly Geometry Restart = Geometry.Parse("M4.5 12a7.5 7.5 0 1 0 2.2-5.3 M4.5 4v4h4");
+    public static readonly Geometry StopSquare = Geometry.Parse("M7.5 6.5h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-9a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1Z");
+    public static readonly Geometry Breakpoint = Geometry.Parse("M12 7a5 5 0 1 0 0 10a5 5 0 1 0 0-10Z");
 }

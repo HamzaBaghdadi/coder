@@ -112,6 +112,12 @@ public sealed record PanelTreeItem(string Id, string Label, IReadOnlyList<PanelT
 
     public string? Detail { get; init; }
 
+    /// <summary>
+    /// Coder's icon for a file or folder name: <c>file:Program.cs</c>, <c>folder:src</c> (open while expanded).
+    /// Only the name matters, so <c>file:App.sln</c> shows a solution's icon.
+    /// </summary>
+    public string? Icon { get; init; }
+
     public PanelBadge? Badge { get; init; }
 
     public bool Expanded { get; init; }
@@ -268,6 +274,7 @@ public static class PanelContent
             items.Add(new PanelTreeItem(Str(item, "id") ?? throw new ArgumentException($"{at}: a tree item needs an \"id\"."), Text(item, "label", at), TreeItems(item, at, depth + 1, ref count))
             {
                 Detail = Str(item, "detail"),
+                Icon = Str(item, "icon") is { } icon && (icon.StartsWith("file:", StringComparison.Ordinal) || icon.StartsWith("folder:", StringComparison.Ordinal)) ? icon : null,
                 Badge = item.TryGetProperty("badge", out var badge) && badge.ValueKind == JsonValueKind.Object ? Badge(badge, $"{at}.badge") : null,
                 Expanded = Bool(item, "expanded"),
                 Menu = [.. Array(item, "menu", at, required: false).Select((m, n) => new PanelMenuItem(

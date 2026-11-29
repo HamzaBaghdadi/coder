@@ -45,7 +45,20 @@ public sealed record ExtensionView(string Id, string Title, string? Command)
 
     /// <summary>For an <c>agent</c> view: the id of the agent (<c>coder.agents</c>) its chat talks to.</summary>
     public string? Agent { get; init; }
+
+    /// <summary>
+    /// In the primary side bar (<c>"location": "primarySidebar"</c>, with its own icon in the activity bar beside
+    /// Explorer, like Solution Explorer) rather than the secondary one. Only panel views go there.
+    /// </summary>
+    public bool IsPrimary { get; init; }
 }
+
+/// <summary>
+/// A debugger an extension brings (<c>coder.debuggers</c>): its program run with <see cref="Arguments"/> is a Debug
+/// Adapter Protocol adapter for launches of <see cref="Type"/> ("coreclr"), used for files in <see cref="Languages"/>.
+/// </summary>
+/// <param name="Program">The extension's program for this machine, or null when it has none.</param>
+public sealed record ExtensionDebugger(string Type, string Label, IReadOnlyList<string> Languages, string? Program, IReadOnlyList<string> Arguments);
 
 /// <summary>A panel an extension opens as editor tabs (<c>coder.panels</c>), its content drawn by Coder (<c>panel/show</c>).</summary>
 public sealed record ExtensionPanel(string Id, string Title);
@@ -60,8 +73,9 @@ public sealed record ExtensionAgent(string Id, string Name, string? Program, IRe
 
 /// <summary>
 /// A language server an extension brings (<c>coder.languageServers</c>): an npm package Coder installs into the
-/// extension's own folder on first use (or ships in its <c>server</c> folder) and runs with Node.js, beside the
-/// file's main server, in the projects it is for.
+/// extension's own folder on first use (or ships in its <c>server</c> folder) and runs with Node.js, or the
+/// extension's own program (<see cref="Program"/>). It runs beside the file's main server, in the projects it is
+/// for, or as the main server itself (<see cref="Primary"/>).
 /// </summary>
 /// <param name="Packages">npm packages as <c>name@version</c> (pinned).</param>
 /// <param name="Script">The script to run, relative to node_modules (<c>@angular/language-server/index.js</c>).</param>
@@ -85,9 +99,26 @@ public sealed record ExtensionLanguageServer(
     /// <summary>Options sent with <c>initialize</c> (JSON).</summary>
     public string? InitializationOptions { get; init; }
 
-    /// <summary>Whether a project (by its root folder) is one it is for.</summary>
+    /// <summary>
+    /// The program that is the server (<c>"program": true</c>: the extension's <c>coder.program</c>, run with
+    /// <see cref="Arguments"/>), instead of an npm package; null for an npm server.
+    /// </summary>
+    public string? Program { get; init; }
+
+    /// <summary>
+    /// The main server for its languages (<c>"primary": true</c>) in the projects it is for, in place of Coder's
+    /// built-in one (C# for Coder's Roslyn instead of csharp-ls); otherwise it runs beside the main server.
+    /// </summary>
+    public bool Primary { get; init; }
+
+    /// <summary>Whether a project (by its root folder) is one it is for: every project when it names no activation.</summary>
     public bool IsUsedBy(string root)
     {
+        if (ActivationFiles.Count == 0 && ActivationDependencies.Count == 0)
+        {
+            return true;
+        }
+
         try
         {
             if (ActivationFiles.Any(file => File.Exists(Path.Combine(root, file))))
@@ -141,6 +172,9 @@ public sealed record InstalledExtension(string Id, string DisplayName, string Pu
 
     /// <summary>The coding agents it brings to Coder Agent (<c>coder.agents</c>).</summary>
     public IReadOnlyList<ExtensionAgent> Agents { get; init; } = [];
+
+    /// <summary>The debuggers it brings (<c>coder.debuggers</c>); they run only with the user's consent, like a program.</summary>
+    public IReadOnlyList<ExtensionDebugger> Debuggers { get; init; } = [];
 
     /// <summary>The language servers it brings (<c>coder.languageServers</c>); they run only with the user's consent, like a program.</summary>
     public IReadOnlyList<ExtensionLanguageServer> LanguageServers { get; init; } = [];

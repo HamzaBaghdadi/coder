@@ -32,10 +32,12 @@ internal sealed class MessageDialog<T> : Border
     private readonly TaskCompletionSource<T> _result = new();
     private readonly T _cancelResult;
     private readonly FlatButton? _primary;
+    private readonly StackPanel _buttons;
     private IInputElement? _focusBefore;
     private OverlayLayer? _layer;
 
-    public MessageDialog(string message, string detail, IReadOnlyList<DialogChoice<T>> choices, T cancelResult)
+    /// <param name="body">Extra content between the explanation and the buttons (a form), if any.</param>
+    public MessageDialog(string message, string detail, IReadOnlyList<DialogChoice<T>> choices, T cancelResult, Control? body = null, double width = 460)
     {
         _cancelResult = cancelResult;
         Background = Palette.Shadow; // the scrim: deep on dark themes, soft on light ones
@@ -43,7 +45,7 @@ internal sealed class MessageDialog<T> : Border
         Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(120) }];
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
 
-        var buttons = new StackPanel
+        var buttons = _buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right,
@@ -60,8 +62,8 @@ internal sealed class MessageDialog<T> : Border
         var card = new Border
         {
             Classes = { "card" },
-            Width = 460,
-            MaxWidth = 460,
+            Width = width,
+            MaxWidth = width,
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(Spacing.L),
@@ -73,6 +75,7 @@ internal sealed class MessageDialog<T> : Border
                 {
                     new TextBlock { Text = message, Classes = { "title" }, TextWrapping = TextWrapping.Wrap },
                     new TextBlock { Text = detail, Classes = { "secondary" }, TextWrapping = TextWrapping.Wrap, LineHeight = 20 },
+                    body ?? new Panel { IsVisible = false },
                     buttons,
                 },
             },
@@ -95,7 +98,7 @@ internal sealed class MessageDialog<T> : Border
     }
 
     /// <summary>The card's buttons, in order (for tests).</summary>
-    internal IEnumerable<FlatButton> Buttons => ((StackPanel)((StackPanel)((Border)Child!).Child!).Children[2]).Children.OfType<FlatButton>();
+    internal IEnumerable<FlatButton> Buttons => _buttons.Children.OfType<FlatButton>();
 
     /// <summary>Shows the dialog over <paramref name="owner"/> and returns the chosen result.</summary>
     public Task<T> ShowAsync(Visual owner)

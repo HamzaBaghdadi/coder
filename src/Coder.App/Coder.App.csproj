@@ -32,6 +32,10 @@
     <EmbeddedResource Include="..\..\assets\material-icons\manifest.json" LogicalName="Coder.MaterialIcons.manifest.json" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Next to Coder.exe for Windows 11's "Open with Coder": the menu's package manifest shows it (Services/Windows11Menu.cs). -->
+    <None Include="..\..\assets\coder.png" Link="coder-logo.png" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Coder.Presentation\Coder.Presentation.csproj" />
   </ItemGroup>
 </Project>

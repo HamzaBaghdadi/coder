@@ -40,7 +40,7 @@ public sealed class ExtensionStoreTests : IDisposable
         Assert.Equal(listing, await ((IExtensionSource)source).FindAsync("ACME.midnight", TestContext.Current.CancellationToken));
         Assert.Null(await ((IExtensionSource)source).FindAsync("acme.other", TestContext.Current.CancellationToken));
         var theme = Assert.Single(VsCodeThemeCatalog.Discover([ExtensionsFolder], null));
-        Assert.Equal("vscode:acme.midnight/Acme Midnight", theme.Id);
+        Assert.Equal("theme:acme.midnight/Acme Midnight", theme.Id);
         Assert.True(File.Exists(theme.Path));
     }
 

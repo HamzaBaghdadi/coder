@@ -54,12 +54,19 @@ public sealed class EditorGroupViewModel(IFileSystem fileSystem, IDialogService 
             return;
         }
 
+        if (Coder.Core.Git.RebaseTodo.IsTodoFile(path))
+        {
+            await OpenRebaseAsync(path);
+            return;
+        }
+
         if (ImageTabViewModel.IsImage(path))
         {
             var image = Tabs.OfType<ImageTabViewModel>().FirstOrDefault(tab => Coder.Core.Lsp.DocumentUri.PathComparer.Equals(tab.FilePath, path));
             if (image is not null)
             {
                 ActiveTab = image;
+                image.Reload(); // the file may have changed since (git rewrites its temporary copies)
             }
             else
             {
@@ -72,6 +79,22 @@ public sealed class EditorGroupViewModel(IFileSystem fileSystem, IDialogService 
         var content = await fileSystem.ReadTextAsync(path);
         Add(new EditorTabViewModel(path, content.Text, content.Encoding));
         await RefreshPreviewsAsync(path); // an open preview follows the new editor tab
+    }
+
+    /// <summary>
+    /// git's interactive rebase plan, shown as the rebase view. A plan already shown is read again: git
+    /// writes a new one for each rebase (and for <c>git rebase --edit-todo</c>).
+    /// </summary>
+    private async Task OpenRebaseAsync(string path)
+    {
+        if (Tabs.OfType<RebaseTabViewModel>().FirstOrDefault(tab => Coder.Core.Lsp.DocumentUri.PathComparer.Equals(tab.FilePath, path)) is { } stale)
+        {
+            Tabs.Remove(stale); // without Close(): that would empty the new plan
+        }
+
+        var tab = new RebaseTabViewModel(path, (await fileSystem.ReadTextAsync(path)).Text);
+        tab.Finished += async (_, _) => await CloseAsync(tab);
+        Add(tab);
     }
 
     /// <summary>

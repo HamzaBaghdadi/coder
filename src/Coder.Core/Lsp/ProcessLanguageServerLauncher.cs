@@ -42,7 +42,7 @@ public sealed class ProcessLanguageServerLauncher(ManagedServers? managed = null
         var arguments = server.Arguments.Select(argument => argument
             .Replace("${projectRoot}", rootPath, StringComparison.Ordinal)
             .Replace("${serverHome}", serverHome, StringComparison.Ordinal));
-        return new LanguageClient(ProcessTransport.Start(executable, prefix.Concat(arguments), rootPath), rootPath, server.Name)
+        return new LanguageClient(ProcessTransport.Start(executable, prefix.Concat(arguments), rootPath, server.Environment), rootPath, server.Name)
         {
             Settings = server.Settings,
             InitializationOptions = server.InitializationOptions,

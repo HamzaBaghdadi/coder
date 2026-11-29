@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Coder.Core.Debugging;
 using Coder.Core.Extensions;
 using Coder.Core.Lsp;
 using Coder.Presentation.Commands;
@@ -185,6 +186,9 @@ public sealed class ExtensionHost : IAsyncDisposable
     /// <summary>Servers allowed extensions bring (<c>coder.languageServers</c>), for <c>LanguageServices</c>.</summary>
     public IReadOnlyList<(LanguageServerDefinition Server, Func<string, bool> UsedBy)> LanguageServers => _languageServers.Values.ToList();
 
+    /// <summary>Debuggers allowed extensions bring (<c>coder.debuggers</c>), for Run and Debug.</summary>
+    public IReadOnlyList<DebugAdapterDefinition> DebugAdapters { get; private set; } = [];
+
     /// <summary>Raised when <see cref="LanguageServers"/> changed; true when some went away (uninstalled, refused).</summary>
     public event EventHandler<bool>? LanguageServersChanged;
 
@@ -198,34 +202,71 @@ public sealed class ExtensionHost : IAsyncDisposable
     private async Task RefreshLanguageServersAsync(IEnumerable<InstalledExtension> installed)
     {
         var next = new Dictionary<string, (LanguageServerDefinition, Func<string, bool>)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var extension in installed.Where(e => e.LanguageServers.Count > 0).ToList())
+        var debuggers = new List<DebugAdapterDefinition>();
+        foreach (var extension in installed.Where(e => e.LanguageServers.Count > 0 || e.Debuggers.Count > 0).ToList())
         {
             if (!await IsAllowedAsync(extension, askAgain: false))
             {
                 continue;
             }
 
+            foreach (var debugger in extension.Debuggers.Where(d => d.Program is not null))
+            {
+                debuggers.Add(new DebugAdapterDefinition(debugger.Type, debugger.Label, debugger.Languages, debugger.Program!, debugger.Arguments)
+                {
+                    Source = extension.DisplayName,
+                    Environment = new Dictionary<string, string?>
+                    {
+                        ["CODER_PID"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["CODER_EXTENSION_ID"] = extension.Id,
+                        ["CODER_EXTENSION_FOLDER"] = extension.Folder,
+                    },
+                });
+            }
+
             var home = new ManagedServers([Path.Combine(extension.Folder, "server")], Path.Combine(ServersFolder, $"{extension.Id}-{extension.Version}"));
             foreach (var server in extension.LanguageServers)
             {
                 var key = $"{extension.Folder}|{server.Name}";
-                next[key] = _languageServers.TryGetValue(key, out var known) ? known : (new LanguageServerDefinition(
-                    server.Name,
-                    server.Languages,
-                    $"coder-extension:{extension.Id}/{server.Name}", // never looked up on PATH: Home is set
-                    server.Arguments,
-                    server.RootMarkers,
-                    $"{extension.DisplayName} installs it with npm; install Node.js (https://nodejs.org) if npm is missing.")
-                {
-                    Tool = new NpmTool(server.Name, server.Packages, server.Script),
-                    Home = home,
-                    Settings = server.Settings,
-                    InitializationOptions = server.InitializationOptions,
-                }, server.IsUsedBy);
+                next[key] = _languageServers.TryGetValue(key, out var known) ? known : (server.Program is { } program
+                    ? new LanguageServerDefinition(
+                        server.Name,
+                        server.Languages,
+                        program, // a full path: never looked up on PATH
+                        server.Arguments,
+                        server.RootMarkers,
+                        $"{extension.DisplayName} has no program for this machine.")
+                    {
+                        Settings = server.Settings,
+                        InitializationOptions = server.InitializationOptions,
+                        Primary = server.Primary,
+                        Environment = new Dictionary<string, string?>
+                        {
+                            ["CODER_PID"] = Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                            ["CODER_EXTENSION_ID"] = extension.Id,
+                            ["CODER_EXTENSION_FOLDER"] = extension.Folder,
+                        },
+                    }
+                    : new LanguageServerDefinition(
+                        server.Name,
+                        server.Languages,
+                        $"coder-extension:{extension.Id}/{server.Name}", // never looked up on PATH: Home is set
+                        server.Arguments,
+                        server.RootMarkers,
+                        $"{extension.DisplayName} installs it with npm; install Node.js (https://nodejs.org) if npm is missing.")
+                    {
+                        Tool = new NpmTool(server.Name, server.Packages, server.Script),
+                        Home = home,
+                        Settings = server.Settings,
+                        InitializationOptions = server.InitializationOptions,
+                        Primary = server.Primary,
+                    }, server.IsUsedBy);
             }
         }
 
-        var removed = _languageServers.Keys.Any(key => !next.ContainsKey(key));
+        // A new main server takes over files already open on the built-in one: that's a restart, like a removal.
+        var removed = _languageServers.Keys.Any(key => !next.ContainsKey(key))
+                      || next.Any(pair => pair.Value.Item1.Primary && !_languageServers.ContainsKey(pair.Key));
         var added = next.Keys.Any(key => !_languageServers.ContainsKey(key));
         _languageServers = next;
         if (removed || added)
@@ -233,6 +274,7 @@ public sealed class ExtensionHost : IAsyncDisposable
             LanguageServersChanged?.Invoke(this, removed);
         }
 
+        DebugAdapters = debuggers;
         RemoveOldServerFolders(installed);
     }
 
@@ -271,6 +313,7 @@ public sealed class ExtensionHost : IAsyncDisposable
                 Panel = view.Type == "panel" ? new PanelSurface(e => SendPanelEvent(extension.Id, view.Id, string.Empty, e)) : null,
                 AgentId = view.Type == "agent" ? view.Agent : null,
                 IconPath = extension.IconPath,
+                IsPrimary = view.IsPrimary,
             });
         }
 

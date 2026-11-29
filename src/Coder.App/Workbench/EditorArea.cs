@@ -40,10 +40,13 @@ public sealed class EditorArea : Panel
             .Bind(CodeEditor.CurrentSearchMatchProperty, workbench.Find, x => x.CurrentIndex);
         _editor.SetBlame(workbench.SourceControl.Blame);
         _editor.SetDecorations(workbench.Decorations);
+        _editor.SetDebugging(workbench.Debug);
         _editor.SetInlineSuggestions(workbench.InlineSuggestions);
         _editor.SetDefinitionSupport(tab => workbench.Languages.Supports(tab, c => c.HasDefinition));
         _editor.View.RegisterColorPicker(workbench.Commands);
 
+        var rebase = new RebaseView()
+            .Bind(IsVisibleProperty, editors, x => x.ActiveTab, tab => tab is RebaseTabViewModel);
         var images = new ImageViewer()
             .Bind(IsVisibleProperty, editors, x => x.ActiveTab, tab => tab is ImageTabViewModel);
         var settings = new SettingsView()
@@ -58,19 +61,40 @@ public sealed class EditorArea : Panel
         var panel = new ExtensionPanelView()
             .Bind(IsVisibleProperty, editors, x => x.ActiveTab, tab => tab is Presentation.Extensions.PanelTabViewModel);
         _panel = panel;
+        ImageTabViewModel? shownImage = null;
+        void OnImageChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(ImageTabViewModel.Version) or nameof(ImageTabViewModel.FilePath))
+            {
+                images.Path = shownImage?.FilePath; // decodes the file again
+            }
+        }
+
         editors.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(EditorGroupViewModel.ActiveTab))
             {
                 _diff.Diff = editors.ActiveTab as DiffTabViewModel;
                 preview.Tab = editors.ActiveTab as PreviewTabViewModel;
+                rebase.Tab = editors.ActiveTab as RebaseTabViewModel;
                 extension.Tab = editors.ActiveTab as Presentation.Extensions.ExtensionDetailsTabViewModel;
                 panel.Surface = (editors.ActiveTab as Presentation.Extensions.PanelTabViewModel)?.Surface;
                 if (editors.ActiveTab is Presentation.Settings.SettingsPageViewModel page)
                 {
                     settings.Page = page;
                 }
-                images.Path = (editors.ActiveTab as ImageTabViewModel)?.FilePath; // decodes only the shown image
+                if (shownImage is not null)
+                {
+                    shownImage.PropertyChanged -= OnImageChanged;
+                }
+
+                shownImage = editors.ActiveTab as ImageTabViewModel;
+                if (shownImage is not null)
+                {
+                    shownImage.PropertyChanged += OnImageChanged;
+                }
+
+                images.Path = shownImage?.FilePath; // decodes only the shown image
             }
         };
 
@@ -88,6 +112,7 @@ public sealed class EditorArea : Panel
                             .Bind(IsVisibleProperty, editors, x => x.ActiveEditor, editor => editor is not null),
                         _diff,
                         images,
+                        rebase,
                         settings,
                         preview,
                         extension,
@@ -113,6 +138,7 @@ public sealed class EditorArea : Panel
 
         Children.Add(welcome);
         Children.Add(documentView);
+        Children.Add(new DebugToolbar(workbench)); // floats over the tabs while debugging, as in VS Code
 
         // Opening or switching a document puts the keyboard in it, ready to type.
         editors.PropertyChanged += (_, e) =>

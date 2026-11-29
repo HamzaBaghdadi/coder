@@ -6,6 +6,7 @@ using Coder.Core.Files;
 using Coder.Core.Lsp;
 using Coder.Core.Text;
 using Coder.Presentation.Editors;
+using Coder.Presentation.Palette;
 using Coder.Presentation.Services;
 using Coder.Presentation.Workbench;
 
@@ -66,7 +67,97 @@ public sealed class EditorApi : IEditorApi, IDisposable
         "diff/review", "diff/close", "diff/closeAll", "diagnostics/get", "terminal/create", "window/showMessage",
         "window/showMessageRequest", "editor/setDecorations", "editor/clearDecorations",
         "panel/show", "panel/close", "window/showOpenDialog", "view/show", "chat/addSelection",
+        "window/showInputBox", "window/showQuickPick",
     ];
+
+    /// <summary>At most this many items in one <c>window/showQuickPick</c>.</summary>
+    public const int MaxQuickPickItems = 5_000;
+
+    /// <summary>
+    /// <c>window/showInputBox</c> <c>{prompt, value?, placeholder?}</c>: asks for a line of text in the command palette.
+    /// Returns <c>{value}</c> when the user presses Enter, null when they dismiss it (Escape).
+    /// </summary>
+    private Task<JsonNode?> InputAsync(InstalledExtension extension, JsonElement p, CancellationToken cancellationToken)
+    {
+        var prompt = String(p, "prompt") is { Length: > 0 } text ? text : throw new ArgumentException("window/showInputBox needs a \"prompt\".");
+        var placeholder = String(p, "placeholder");
+        var done = new TaskCompletionSource<JsonNode?>();
+        _workbench.Palette.Pick(
+            new PickProvider($"{prompt} (Enter to confirm, Escape to cancel)", query =>
+            [
+                new PaletteItem(query.Length > 0 ? query : placeholder ?? "Type here", $"{prompt} · {extension.DisplayName}", null, () =>
+                {
+                    done.TrySetResult(new JsonObject { ["value"] = query });
+                    return Task.CompletedTask;
+                }),
+            ])
+            {
+                Cancelled = () => done.TrySetResult(null),
+            },
+            String(p, "value") ?? string.Empty);
+        return WithdrawOnCancel(done, cancellationToken);
+    }
+
+    /// <summary>
+    /// <c>window/showQuickPick</c> <c>{items: [{label, description?, detail?, ...}], placeholder?}</c>: a list in the
+    /// command palette, filtered as the user types. Returns the item picked (the object sent, extra fields
+    /// included), or null when dismissed.
+    /// </summary>
+    private Task<JsonNode?> QuickPickAsync(InstalledExtension extension, JsonElement p, CancellationToken cancellationToken)
+    {
+        if (!p.TryGetProperty("items", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            throw new ArgumentException("window/showQuickPick needs \"items\".");
+        }
+
+        var done = new TaskCompletionSource<JsonNode?>();
+        var items = new List<PaletteItem>();
+        foreach (var item in list.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object || String(item, "label") is not { Length: > 0 } label)
+            {
+                throw new ArgumentException("Each item needs a \"label\".");
+            }
+
+            var raw = item.GetRawText();
+            items.Add(new PaletteItem(label, String(item, "description") ?? string.Empty, String(item, "detail"), () =>
+            {
+                done.TrySetResult(JsonNode.Parse(raw));
+                return Task.CompletedTask;
+            }));
+        }
+
+        if (items.Count > MaxQuickPickItems)
+        {
+            throw new ArgumentException($"At most {MaxQuickPickItems} items.");
+        }
+
+        var placeholder = String(p, "placeholder") is { Length: > 0 } text ? text : $"Pick one ({extension.DisplayName})";
+        _workbench.Palette.Pick(new PickProvider(placeholder, query => CommandPaletteViewModel.Rank(items, query))
+        {
+            Cancelled = () => done.TrySetResult(null),
+        });
+        return WithdrawOnCancel(done, cancellationToken);
+    }
+
+    /// <summary>The program withdrew its question (<c>$/cancelRequest</c>): close the palette, answer null.</summary>
+    private Task<JsonNode?> WithdrawOnCancel(TaskCompletionSource<JsonNode?> done, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.CanBeCanceled)
+        {
+            // Requests are handled on the UI thread: the callback goes back there to close the palette.
+            var registration = cancellationToken.Register(() =>
+            {
+                if (done.TrySetResult(null))
+                {
+                    _workbench.Palette.Close();
+                }
+            }, useSynchronizationContext: true);
+            _ = done.Task.ContinueWith(_ => registration.Dispose(), TaskScheduler.Default);
+        }
+
+        return done.Task;
+    }
 
     /// <summary>Something only one program hears (an event in its panel).</summary>
     public event EventHandler<(string ExtensionId, string Method, JsonNode? Parameters)>? TargetedNotification;
@@ -172,6 +263,12 @@ public sealed class EditorApi : IEditorApi, IDisposable
             case "window/showMessageRequest":
                 return await AskAsync(extension, p, cancellationToken);
 
+            case "window/showInputBox":
+                return await InputAsync(extension, p, cancellationToken);
+
+            case "window/showQuickPick":
+                return await QuickPickAsync(extension, p, cancellationToken);
+
             case "editor/setDecorations":
                 _workbench.Decorations.Set(extension.Id, Path(p), Decorations(p));
                 return new JsonObject();
@@ -195,7 +292,15 @@ public sealed class EditorApi : IEditorApi, IDisposable
 
             case "view/show":
                 var shown = OwnView(extension, String(p, "view"));
-                _workbench.ShowSecondaryView(shown.Id);
+                if (shown.IsPrimary)
+                {
+                    _workbench.ShowPrimaryView(shown.Id);
+                }
+                else
+                {
+                    _workbench.ShowSecondaryView(shown.Id);
+                }
+
                 if (_workbench.AgentChat(shown) is { } shownChat)
                 {
                     shownChat.Focus();

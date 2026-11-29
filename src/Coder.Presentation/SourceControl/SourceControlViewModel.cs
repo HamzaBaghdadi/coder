@@ -372,7 +372,14 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         }
 
         var label = string.IsNullOrEmpty(revision) ? "index" : revision.Length > 12 ? revision[..12] : revision;
-        var copy = Path.Combine(Path.GetTempPath(), "coder-git", label, change.FileName);
+        // Keep the path inside the repository: two "icon.png" files in different folders must not share a copy.
+        var relative = Path.GetRelativePath(repository.Root, change.Path);
+        if (relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative))
+        {
+            relative = change.FileName;
+        }
+
+        var copy = Path.Combine(Path.GetTempPath(), "coder-git", label, relative);
         if (await repository.SaveFileAsync(change.Path, revision ?? "HEAD", copy) || (revision is null && await repository.SaveFileAsync(change.Path, string.Empty, copy)))
         {
             await editors.OpenAsync(copy);

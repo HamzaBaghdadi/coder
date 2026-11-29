@@ -363,7 +363,8 @@ public sealed class ExtensionStore(string folder, HttpClient http)
             var views = root.TryGetProperty("coder", out var coderSection) && coderSection.ValueKind == JsonValueKind.Object
                         && coderSection.TryGetProperty("views", out var viewList) && viewList.ValueKind == JsonValueKind.Array
                 ? viewList.EnumerateArray()
-                    .Where(v => String(v, "id") is { Length: > 0 } && String(v, "title") is { Length: > 0 } && (String(v, "location") ?? "secondarySidebar") == "secondarySidebar")
+                    .Where(v => String(v, "id") is { Length: > 0 } && String(v, "title") is { Length: > 0 }
+                                && ((String(v, "location") ?? "secondarySidebar") == "secondarySidebar" || (String(v, "location") == "primarySidebar" && String(v, "type") == "panel")))
                     .Select(v => new ExtensionView(String(v, "id")!, String(v, "title")!, String(v, "command"))
                     {
                         Type = String(v, "type") switch
@@ -373,6 +374,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
                             _ => "terminal",
                         },
                         Agent = String(v, "type") == "agent" ? String(v, "agent") : null,
+                        IsPrimary = String(v, "location") == "primarySidebar",
                     })
                     .ToList()
                 : [];
@@ -417,7 +419,23 @@ public sealed class ExtensionStore(string folder, HttpClient http)
                 Views = views,
                 Agents = agents,
                 Panels = panels,
-                LanguageServers = LanguageServers(root),
+                LanguageServers = LanguageServers(root, ownProgram),
+                Debuggers = root.TryGetProperty("coder", out var debugSection) && debugSection.ValueKind == JsonValueKind.Object
+                            && debugSection.TryGetProperty("debuggers", out var debuggerList) && debuggerList.ValueKind == JsonValueKind.Array
+                    ? debuggerList.EnumerateArray()
+                        .Where(d => String(d, "type") is { Length: > 0 })
+                        .Select(d => new ExtensionDebugger(
+                            String(d, "type")!,
+                            String(d, "label") ?? String(d, "type")!,
+                            d.TryGetProperty("languages", out var languages) && languages.ValueKind == JsonValueKind.Array
+                                ? [.. languages.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)]
+                                : [],
+                            ownProgram,
+                            d.TryGetProperty("args", out var debugArgs) && debugArgs.ValueKind == JsonValueKind.Array
+                                ? [.. debugArgs.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!)]
+                                : []))
+                        .ToList()
+                    : [],
                 Source = TextFile(directory, SourceFile),
                 PackageSha256 = TextFile(directory, Sha256File),
             };
@@ -433,10 +451,11 @@ public sealed class ExtensionStore(string folder, HttpClient http)
 
     /// <summary>
     /// <c>coder.languageServers</c>: <c>[{ name, languages, npm: ["pkg@1.2.3"], script, args, rootMarkers,
-    /// activation: { files, dependencies }, settings, initializationOptions }]</c>; entries missing a name,
-    /// languages, packages or script are skipped.
+    /// activation: { files, dependencies }, settings, initializationOptions, primary }]</c>, or with
+    /// <c>"program": true</c> instead of npm and script: the extension's program is the server. Entries missing a
+    /// name, languages, or what to run (packages and script, or a program for this machine) are skipped.
     /// </summary>
-    private static List<ExtensionLanguageServer> LanguageServers(JsonElement root)
+    private static List<ExtensionLanguageServer> LanguageServers(JsonElement root, string? program)
     {
         if (!root.TryGetProperty("coder", out var coder) || coder.ValueKind != JsonValueKind.Object
             || !coder.TryGetProperty("languageServers", out var list) || list.ValueKind != JsonValueKind.Array)
@@ -448,6 +467,9 @@ public sealed class ExtensionStore(string folder, HttpClient http)
             element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
                 ? [.. value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).Where(v => v.Length > 0)]
                 : [];
+
+        static bool Bool(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
         static string? Json(JsonElement element, string name) =>
             element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object ? value.GetRawText() : null;
@@ -468,9 +490,13 @@ public sealed class ExtensionStore(string folder, HttpClient http)
             {
                 Settings = entry.ValueKind == JsonValueKind.Object ? Json(entry, "settings") : null,
                 InitializationOptions = entry.ValueKind == JsonValueKind.Object ? Json(entry, "initializationOptions") : null,
+                Program = Bool(entry, "program") ? program : null,
+                Primary = Bool(entry, "primary"),
             };
-            if (server.Name.Length > 0 && server.Languages.Count > 0 && server.Packages.Count > 0 && server.Script.Length > 0
-                && !server.Script.Contains("..", StringComparison.Ordinal) && !Path.IsPathRooted(server.Script))
+            var runnable = Bool(entry, "program")
+                ? server.Program is not null
+                : server.Packages.Count > 0 && server.Script.Length > 0 && !server.Script.Contains("..", StringComparison.Ordinal) && !Path.IsPathRooted(server.Script);
+            if (server.Name.Length > 0 && server.Languages.Count > 0 && runnable)
             {
                 servers.Add(server);
             }

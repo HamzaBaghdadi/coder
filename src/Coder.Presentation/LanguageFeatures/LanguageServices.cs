@@ -381,7 +381,7 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         }
 
         // The file's main server.
-        if (!_documents.ContainsKey(tab) && LanguageServerCatalog.For(tab.Language.Id, _customServers()) is { } server && IsReady(server, tab, report: true))
+        if (!_documents.ContainsKey(tab) && MainServer(tab.Language.Id, path) is { } server && IsReady(server, tab, report: true))
         {
             var document = _documents[tab] = Attach(tab, path, server);
             _ = OpenWhenReadyAsync(document);
@@ -394,7 +394,7 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         }
 
         // Servers beside it (Tailwind, extensions' such as Angular), for projects that use them.
-        foreach (var (companion, usedBy) in LanguageServerCatalog.Companions.Concat(_extensionServers()).Where(c => c.Server.LanguageIds.Contains(tab.Language.Id)))
+        foreach (var (companion, usedBy) in LanguageServerCatalog.Companions.Concat(_extensionServers()).Where(c => !c.Server.Primary && c.Server.LanguageIds.Contains(tab.Language.Id)))
         {
             var attached = _companions.TryGetValue(tab, out var list) ? list : _companions[tab] = [];
             if (attached.Any(d => d.Session.Server == companion) || !usedBy(LanguageServerCatalog.FindRoot(companion, path, _workspaceFolder())))
@@ -409,6 +409,29 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
                 _ = OpenWhenReadyAsync(document);
             }
         }
+    }
+
+    /// <summary>
+    /// A file's main server: the user's own server for the language first, then an extension's primary one for
+    /// the file's project (C# for Coder's Roslyn), then the built-in default.
+    /// </summary>
+    private LanguageServerDefinition? MainServer(string languageId, string path)
+    {
+        var custom = _customServers();
+        if (custom.FirstOrDefault(s => s.LanguageIds.Contains(languageId)) is { } own)
+        {
+            return own;
+        }
+
+        foreach (var (server, usedBy) in _extensionServers().Where(c => c.Server.Primary && c.Server.LanguageIds.Contains(languageId)))
+        {
+            if (usedBy(LanguageServerCatalog.FindRoot(server, path, _workspaceFolder())))
+            {
+                return server;
+            }
+        }
+
+        return LanguageServerCatalog.For(languageId);
     }
 
     /// <summary>
@@ -638,8 +661,20 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
     {
         try
         {
+            // A server that reports progress while it starts (C#'s, downloading itself on first use) is alive:
+            // each report gives it the full time again.
             using var timeout = new CancellationTokenSource(StartupTimeout);
-            await client.InitializeAsync(timeout.Token);
+            void Alive(object? sender, string? progress) => timeout.CancelAfter(StartupTimeout);
+            client.ProgressChanged += Alive;
+            try
+            {
+                await client.InitializeAsync(timeout.Token);
+            }
+            finally
+            {
+                client.ProgressChanged -= Alive;
+            }
+
             session.State = SessionState.Running;
             return true;
         }

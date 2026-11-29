@@ -96,6 +96,12 @@ public sealed partial class EditorView
             return;
         }
 
+        if (inGutter && e.KeyModifiers == KeyModifiers.None && TryClickBreakpointColumn(point.Position)) // every click toggles, quick ones too
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (inGutter && e.ClickCount == 1 && TryClickChangeMarker(point.Position))
         {
             e.Handled = true;
@@ -171,6 +177,7 @@ public sealed partial class EditorView
             : SwatchAt(position) is not null ? SwatchCursor : TextCursor;
         _pointer = position;
         TrackFoldHover(position);
+        TrackBreakpointHover(position);
         UpdateCtrlLink(position, e.KeyModifiers);
         TrackHover(position);
 

@@ -48,7 +48,8 @@ public sealed partial class WorkbenchUiTests
             Checkpoints = checkpoints,
         });
         var window = new MainWindow(workbench) { Width = 1280, Height = 800 };
-        string Read(string name) => File.ReadAllText(Path.Combine(project, name));
+        // A restore briefly removes files it rewrites: a file missing right then reads as null (a wait keeps waiting).
+        string? Read(string name) => File.Exists(Path.Combine(project, name)) ? File.ReadAllText(Path.Combine(project, name)) : null;
         try
         {
             File.WriteAllText(Path.Combine(project, "app.txt"), "one");
