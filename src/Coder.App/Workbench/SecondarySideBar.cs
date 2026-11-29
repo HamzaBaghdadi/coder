@@ -25,6 +25,7 @@ public sealed class SecondarySideBar : Border
     private readonly Panel _content = new();
     private readonly DockPanel _layout = new();
     private readonly Dictionary<string, ExtensionTerminalView> _views = [];
+    private readonly Dictionary<string, (ExtensionSideBarView Source, AgentView View)> _chats = [];
 
     public SecondarySideBar(WorkbenchViewModel workbench)
     {
@@ -57,6 +58,9 @@ public sealed class SecondarySideBar : Border
     /// <summary>An extension's view by id, once it exists (tests).</summary>
     internal ExtensionTerminalView? ExtensionView(string id) => _views.GetValueOrDefault(id);
 
+    /// <summary>An extension's chat view by id, once it exists (tests).</summary>
+    internal AgentView? ExtensionChat(string id) => _chats.GetValueOrDefault(id).View;
+
     private void OnViewsChanged(NotifyCollectionChangedEventArgs e)
     {
         foreach (var id in _views.Keys.Where(id => _workbench.SecondaryViews.All(v => v.Id != id)).ToList())
@@ -66,8 +70,23 @@ public sealed class SecondarySideBar : Border
             _views.Remove(id);
         }
 
-        foreach (var view in _workbench.SecondaryViews.Where(v => !_views.ContainsKey(v.Id)))
+        foreach (var (id, (source, chatView)) in _chats.Where(c => !_workbench.SecondaryViews.Contains(c.Value.Source)).ToList())
         {
+            _content.Children.Remove(chatView); // uninstalled, or the view changed (its chat was saved and stopped)
+            _chats.Remove(id);
+        }
+
+        foreach (var view in _workbench.SecondaryViews.Where(v => !_views.ContainsKey(v.Id) && !_chats.ContainsKey(v.Id)))
+        {
+            if (_workbench.AgentChat(view) is { } chat)
+            {
+                // "type": "agent": Coder's own chat, talking to the extension's agent.
+                var chatView = new AgentView(chat, _workbench) { IsVisible = false };
+                _chats[view.Id] = (view, chatView);
+                _content.Children.Add(chatView);
+                continue;
+            }
+
             var control = new ExtensionTerminalView(view, _workbench) { IsVisible = false };
             _views[view.Id] = control;
             _content.Children.Add(control);
@@ -88,6 +107,16 @@ public sealed class SecondarySideBar : Border
             if (id == active && _workbench.IsSecondarySideBarVisible)
             {
                 control.OnShown();
+            }
+        }
+
+        foreach (var (id, (source, chatView)) in _chats)
+        {
+            chatView.IsVisible = id == active;
+            if (id == active && _workbench.IsSecondarySideBarVisible)
+            {
+                source.Chat?.Focus();
+                _ = source.Chat?.PrepareAgentAsync(); // its models, modes and commands, before the first message
             }
         }
 
@@ -114,7 +143,7 @@ public sealed class SecondarySideBar : Border
         {
             if (_agentHost.Child is not AgentView)
             {
-                _agentHost.Child = new AgentView(agent);
+                _agentHost.Child = new AgentView(agent, _workbench);
             }
 
             return;

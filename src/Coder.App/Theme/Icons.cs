@@ -37,6 +37,9 @@ public static class Icons
     public static readonly Geometry ReplaceAll = Geometry.Parse("M4 6h12l-3-3 M4 12h16 M20 18H8l3 3");
     public static readonly Geometry Plus = Geometry.Parse("M12 5v14 M5 12h14");
     public static readonly Geometry Trash = Geometry.Parse("M5 7h14 M10 11v6 M14 11v6 M7 7l1 13h8l1-13 M9 7V4h6v3");
+    public static readonly Geometry History = Geometry.Parse("M4.5 12a7.5 7.5 0 1 0 2.2-5.3 M4.5 4.5v3.5h3.5 M12 8v4.5l3 1.8");
+    public static readonly Geometry Expand = Geometry.Parse("M14 4h6v6 M20 4l-7 7 M10 20H4v-6 M4 20l7-7");
+    public static readonly Geometry Collapse = Geometry.Parse("M14 5v5h5 M20 4l-6 6 M10 19v-5H5 M4 20l6-6");
     public static readonly Geometry Terminal = Geometry.Parse("M6.5 5h11a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5v-9A2.5 2.5 0 0 1 6.5 5Z M8 10l3 2l-3 2 M13 15h3");
     public static readonly Geometry SplitTerminal = Geometry.Parse("M6 5.5h12a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5V8A2.5 2.5 0 0 1 6 5.5Z M12 5.5v13");
     public static readonly Geometry Error = Geometry.Parse("M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18Z M9 9l6 6 M15 9l-6 6");

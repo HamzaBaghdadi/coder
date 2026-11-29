@@ -37,8 +37,14 @@ public sealed record ExtensionCommand(string Id, string Category, string Title, 
 /// </summary>
 public sealed record ExtensionView(string Id, string Title, string? Command)
 {
-    /// <summary>What the view shows: a <c>terminal</c> its program opens there, or a <c>panel</c> (<c>panel/show</c>).</summary>
+    /// <summary>
+    /// What the view shows: a <c>terminal</c> its program opens there, a <c>panel</c> (<c>panel/show</c>), or
+    /// an <c>agent</c>: Coder's chat, talking to one of the extension's agents (<see cref="Agent"/>).
+    /// </summary>
     public string Type { get; init; } = "terminal";
+
+    /// <summary>For an <c>agent</c> view: the id of the agent (<c>coder.agents</c>) its chat talks to.</summary>
+    public string? Agent { get; init; }
 }
 
 /// <summary>A panel an extension opens as editor tabs (<c>coder.panels</c>), its content drawn by Coder (<c>panel/show</c>).</summary>

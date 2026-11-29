@@ -16,6 +16,11 @@ public sealed record AgentAttachment(AttachmentKind Kind, string Name)
     /// <summary>The file or folder; null for an image pasted from the clipboard.</summary>
     public string? Path { get; init; }
 
+    /// <summary>For part of a file (a selection): its first and last line, one-based; null for the whole file.</summary>
+    public int? StartLine { get; init; }
+
+    public int? EndLine { get; init; }
+
     /// <summary>An image's bytes.</summary>
     public byte[]? Data { get; init; }
 

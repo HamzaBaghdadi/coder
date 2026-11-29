@@ -133,7 +133,11 @@ public sealed class ExtensionHost : IAsyncDisposable
 
         foreach (var extension in installed.Values)
         {
-            RemoveViews(extension.Id, extension.Views.Select(v => v.Id).ToList()); // views an update dropped
+            // Views an update dropped, or turned from a terminal into a chat (or back), go.
+            var kept = extension.Views
+                .Where(v => _views.FirstOrDefault(existing => existing.Id == v.Id) is not { } existing || existing.AgentId == (v.Type == "agent" ? v.Agent : null))
+                .Select(v => v.Id).ToList();
+            RemoveViews(extension.Id, kept);
         }
 
         foreach (var id in _running.Keys.Where(id => !installed.TryGetValue(id, out var now) || now.Folder != _running[id].Extension.Folder).ToList())
@@ -257,10 +261,12 @@ public sealed class ExtensionHost : IAsyncDisposable
     {
         foreach (var view in extension.Views.Where(v => _views.All(existing => existing.Id != v.Id)))
         {
+            // A chat view needs nothing from the program to show (its agent starts with the first message).
             _views.Add(new Workbench.ExtensionSideBarView(view.Id, view.Title, extension.Id,
-                () => view.Command is { } command ? RunCommandAsync(extension.Id, command) : Task.CompletedTask)
+                () => view.Type != "agent" && view.Command is { } command ? RunCommandAsync(extension.Id, command) : Task.CompletedTask)
             {
                 Panel = view.Type == "panel" ? new PanelSurface(e => SendPanelEvent(extension.Id, view.Id, string.Empty, e)) : null,
+                AgentId = view.Type == "agent" ? view.Agent : null,
             });
         }
 

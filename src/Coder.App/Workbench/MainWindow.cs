@@ -112,11 +112,13 @@ public sealed class MainWindow : Window
         var secondary = new SecondarySideBar(_workbench) { IsVisible = false };
         var outerLeft = new ColumnDefinition(GridLength.Auto);
         var outerRight = new ColumnDefinition(GridLength.Auto);
+        var editorColumn = new ColumnDefinition(1, GridUnitType.Star);
+        var editors = EditorAndPanel().Column(3);
         var grid = new Grid
         {
             Children =
             {
-                EditorAndPanel().Column(3),
+                editors,
                 primary,
                 splitter,
                 secondarySplitter,
@@ -134,7 +136,7 @@ public sealed class MainWindow : Window
             grid.ColumnDefinitions.Clear();
             grid.ColumnDefinitions.AddRange(
             [
-                outerLeft, right ? secondaryColumn : _sideBarColumn, new ColumnDefinition(GridLength.Auto), new ColumnDefinition(1, GridUnitType.Star),
+                outerLeft, right ? secondaryColumn : _sideBarColumn, new ColumnDefinition(GridLength.Auto), editorColumn,
                 new ColumnDefinition(GridLength.Auto), right ? _sideBarColumn : secondaryColumn, outerRight,
             ]);
             Grid.SetColumn(primary, right ? 5 : 1);
@@ -182,26 +184,34 @@ public sealed class MainWindow : Window
         Arrange();
 
         // The secondary side bar, hidden until toggled, keeping the user's width.
+        // Maximized, it fills the window instead: the editors and the side bar hidden, their widths kept.
         var secondaryWidth = _workbench.SecondarySideBarDefaultWidth; // from settings
+        var maximized = false;
         void ApplySecondaryVisibility()
         {
             var visible = _workbench.IsSecondarySideBarVisible;
-            if (!visible && secondaryColumn.ActualWidth > 0)
+            var maximize = visible && _workbench.IsSecondarySideBarMaximized;
+            if ((!visible || maximize) && !maximized && secondaryColumn.ActualWidth > 0)
             {
-                secondaryWidth = secondaryColumn.ActualWidth;
+                secondaryWidth = secondaryColumn.ActualWidth; // the user's width, for when it comes back
             }
 
             secondaryColumn.MinWidth = visible ? SideBarMinWidth : 0;
-            secondaryColumn.Width = new GridLength(visible ? secondaryWidth : 0);
-            secondarySplitter.IsVisible = visible;
+            secondaryColumn.Width = maximize ? new GridLength(1, GridUnitType.Star) : new GridLength(visible ? secondaryWidth : 0);
+            secondarySplitter.IsVisible = visible && !maximize;
             secondary.IsVisible = visible;
+            editorColumn.Width = maximize ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            editors.IsVisible = !maximize;
+            if (maximize != maximized)
+            {
+                maximized = maximize;
+                ApplySideBarVisibility();
+            }
         }
-
-        ApplySecondaryVisibility();
 
         void ApplySideBarVisibility()
         {
-            var visible = _workbench.IsSideBarVisible;
+            var visible = _workbench.IsSideBarVisible && !maximized;
             if (!visible && _sideBarColumn.ActualWidth > 0)
             {
                 _sideBarWidth = _sideBarColumn.ActualWidth; // remember the user's width
@@ -212,6 +222,8 @@ public sealed class MainWindow : Window
             splitter.IsVisible = visible;
             primary.IsVisible = visible;
         }
+
+        ApplySecondaryVisibility();
 
         ApplySideBarVisibility();
 
@@ -226,7 +238,7 @@ public sealed class MainWindow : Window
                 case nameof(WorkbenchViewModel.IsSideBarVisible):
                     ApplySideBarVisibility();
                     break;
-                case nameof(WorkbenchViewModel.IsSecondarySideBarVisible):
+                case nameof(WorkbenchViewModel.IsSecondarySideBarVisible) or nameof(WorkbenchViewModel.IsSecondarySideBarMaximized):
                     ApplySecondaryVisibility();
                     break;
                 case nameof(WorkbenchViewModel.IsSideBarOnRight) or nameof(WorkbenchViewModel.ActivityBarLocation):

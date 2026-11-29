@@ -16,7 +16,7 @@ public sealed partial class AgentViewModel
         var refused = new List<string>();
         foreach (var path in paths)
         {
-            if (Attachments.Any(a => a.Path is { } existing && Coder.Core.Lsp.DocumentUri.PathComparer.Equals(existing, path)))
+            if (Attachments.Any(a => a.StartLine is null && a.Path is { } existing && Coder.Core.Lsp.DocumentUri.PathComparer.Equals(existing, path)))
             {
                 continue;
             }
@@ -61,6 +61,45 @@ public sealed partial class AgentViewModel
         }
 
         Notice = refused.Count == 0 ? null : $"Not attached: {string.Join("; ", refused)}.";
+    }
+
+    /// <summary>
+    /// Attaches the active editor's selection (its lines, read when sent), or the whole file when nothing is
+    /// selected. Returns false when no file editor is active.
+    /// </summary>
+    public bool AddActiveSelection()
+    {
+        if (_workspace.Editors.ActiveEditor is not { FilePath: { } path } tab)
+        {
+            Notice = "Open a file to add it to the chat.";
+            return false;
+        }
+
+        var name = Path.GetFileName(path);
+        var selection = tab.Editor.Selection;
+        if (selection.IsEmpty)
+        {
+            _ = AddPathsAsync([path]);
+            return true;
+        }
+
+        var a = tab.Document.GetPosition(selection.Start);
+        var b = tab.Document.GetPosition(selection.End);
+        var (start, end) = a.Line < b.Line || (a.Line == b.Line && a.Column <= b.Column) ? (a, b) : (b, a);
+        var first = start.Line + 1;
+        var last = end.Line + 1;
+        if (last > first && end.Column == 0)
+        {
+            last--; // a selection ending at a line's start doesn't take that line
+        }
+
+        if (!Attachments.Any(a => a.Path == path && a.StartLine == first && a.EndLine == last))
+        {
+            Attachments.Add(new AgentAttachment(AttachmentKind.File, first == last ? $"{name}:{first}" : $"{name}:{first}-{last}") { Path = path, StartLine = first, EndLine = last });
+        }
+
+        Notice = null;
+        return true;
     }
 
     /// <summary>Attaches an image (pasted, dropped, or converted to PNG by the view).</summary>
@@ -123,6 +162,12 @@ public sealed partial class AgentViewModel
                     break;
                 case AttachmentKind.Folder when attachment.Path is { } folder:
                     content.Append($"\n\n<folder path=\"{shown}\">\n{FolderListing(folder)}</folder>");
+                    break;
+                case AttachmentKind.File when attachment.Path is { } file && attachment.StartLine is { } first:
+                    var last = attachment.EndLine ?? first;
+                    var lines = (await ReadAttachmentAsync(file)).Split('\n');
+                    var part = string.Join('\n', lines.Skip(first - 1).Take(Math.Max(1, last - first + 1)));
+                    content.Append($"\n\n<file path=\"{shown}\" lines=\"{first}-{last}\">\n{part}\n</file>");
                     break;
                 case AttachmentKind.File when attachment.Path is { } file:
                     content.Append($"\n\n<file path=\"{shown}\">\n{await ReadAttachmentAsync(file)}\n</file>");

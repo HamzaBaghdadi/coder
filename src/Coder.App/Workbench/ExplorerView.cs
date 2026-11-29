@@ -485,7 +485,7 @@ public sealed class ExplorerView : DockPanel
         if (_pathDrag.Move(_list, e) is not null)
         {
             ShowDrop(null, root: false);
-            ShowLabel($"Attach {_dragged.Name} to the chat", ok: true, e.GetPosition(_dragLayer));
+            _dragLabel.IsVisible = false; // the chat shows its own drop hint; this label can't leave the explorer
             _list.Cursor = new Cursor(StandardCursorType.DragCopy);
             StopEdgeScroll();
             return;

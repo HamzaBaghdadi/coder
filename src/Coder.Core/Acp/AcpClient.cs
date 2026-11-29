@@ -76,6 +76,9 @@ public sealed class AcpClient : IAsyncDisposable
     /// <summary>How the agent lets users sign in, when it needs them to.</summary>
     public IReadOnlyList<AcpAuthMethod> AuthMethods { get; private set; } = [];
 
+    /// <summary>The agent can continue an earlier session (<c>session/load</c>).</summary>
+    public bool CanLoadSessions { get; private set; }
+
     public bool IsClosed => _connection.IsClosed;
 
     /// <summary>Talks to an agent over streams (its stdout, its stdin); for tests and other transports.</summary>
@@ -126,6 +129,9 @@ public sealed class AcpClient : IAsyncDisposable
                         && capabilities.TryGetProperty("promptCapabilities", out var prompt)
                         && prompt.ValueKind == JsonValueKind.Object
                         && prompt.TryGetProperty("image", out var image) && image.ValueKind == JsonValueKind.True;
+        CanLoadSessions = result.TryGetProperty("agentCapabilities", out var agentCapabilities)
+                          && agentCapabilities.ValueKind == JsonValueKind.Object
+                          && agentCapabilities.TryGetProperty("loadSession", out var load) && load.ValueKind == JsonValueKind.True;
         if (result.TryGetProperty("authMethods", out var methods) && methods.ValueKind == JsonValueKind.Array)
         {
             AuthMethods = [.. methods.EnumerateArray()
@@ -135,10 +141,52 @@ public sealed class AcpClient : IAsyncDisposable
     }
 
     /// <summary>Opens a conversation in <paramref name="workingDirectory"/> (absolute); returns its id.</summary>
-    public async Task<string> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken)
+    public async Task<string> NewSessionAsync(string workingDirectory, CancellationToken cancellationToken) =>
+        (await StartSessionAsync(workingDirectory, cancellationToken).ConfigureAwait(false)).Id;
+
+    /// <summary>Opens a conversation in <paramref name="workingDirectory"/> (absolute): its id, and the modes and models it offers.</summary>
+    public async Task<AcpSessionInfo> StartSessionAsync(string workingDirectory, CancellationToken cancellationToken)
     {
         var result = await CallAsync("session/new", new JsonObject { ["cwd"] = workingDirectory, ["mcpServers"] = new JsonArray() }, cancellationToken).ConfigureAwait(false);
-        return AcpJson.String(result, "sessionId") ?? throw new AcpException("The agent didn't return a session id.");
+        return SessionInfo(AcpJson.String(result, "sessionId") ?? throw new AcpException("The agent didn't return a session id."), result);
+    }
+
+    /// <summary>
+    /// Continues an earlier session (only when <see cref="CanLoadSessions"/>). The agent may replay the
+    /// conversation as updates first; they arrive through the host with this session's id.
+    /// </summary>
+    public async Task<AcpSessionInfo> LoadSessionAsync(string sessionId, string workingDirectory, CancellationToken cancellationToken) =>
+        SessionInfo(sessionId, await CallAsync("session/load", new JsonObject { ["sessionId"] = sessionId, ["cwd"] = workingDirectory, ["mcpServers"] = new JsonArray() }, cancellationToken).ConfigureAwait(false));
+
+    /// <summary>Switches the session's mode (<c>session/set_mode</c>), one of <see cref="AcpSessionInfo.Modes"/>.</summary>
+    public Task SetModeAsync(string sessionId, string modeId, CancellationToken cancellationToken) =>
+        CallAsync("session/set_mode", new JsonObject { ["sessionId"] = sessionId, ["modeId"] = modeId }, cancellationToken);
+
+    /// <summary>Switches the session's model (<c>session/set_model</c>), one of <see cref="AcpSessionInfo.Models"/>.</summary>
+    public Task SetModelAsync(string sessionId, string modelId, CancellationToken cancellationToken) =>
+        CallAsync("session/set_model", new JsonObject { ["sessionId"] = sessionId, ["modelId"] = modelId }, cancellationToken);
+
+    /// <summary>The modes and models in a <c>session/new</c> or <c>session/load</c> result.</summary>
+    private static AcpSessionInfo SessionInfo(string id, JsonElement result)
+    {
+        static (List<AcpChoice> Choices, string? Current) Read(JsonElement result, string section, string list, string idField, string current)
+        {
+            if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty(section, out var value) || value.ValueKind != JsonValueKind.Object
+                || !value.TryGetProperty(list, out var items) || items.ValueKind != JsonValueKind.Array)
+            {
+                return ([], null);
+            }
+
+            var choices = items.EnumerateArray()
+                .Where(i => AcpJson.String(i, idField) is { Length: > 0 })
+                .Select(i => new AcpChoice(AcpJson.String(i, idField)!, AcpJson.String(i, "name") ?? AcpJson.String(i, idField)!, AcpJson.String(i, "description")))
+                .ToList();
+            return (choices, AcpJson.String(value, current));
+        }
+
+        var (modes, mode) = Read(result, "modes", "availableModes", "id", "currentModeId");
+        var (models, model) = Read(result, "models", "availableModels", "modelId", "currentModelId");
+        return new AcpSessionInfo(id) { Modes = modes, CurrentModeId = mode, Models = models, CurrentModelId = model };
     }
 
     /// <summary>

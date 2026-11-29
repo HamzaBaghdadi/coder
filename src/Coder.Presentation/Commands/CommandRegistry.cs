@@ -142,6 +142,7 @@ public static class CommandIds
     public const string OpenRecent = "file.openRecent";
     public const string TogglePanel = "view.togglePanel";
     public const string ToggleSecondarySideBar = "view.toggleSecondarySideBar";
+    public const string ToggleMaximizedSecondarySideBar = "view.toggleMaximizedSecondarySideBar";
     public const string TogglePrimarySideBarPosition = "view.togglePrimarySideBarPosition";
     public const string ActivityBarPosition = "view.activityBarPosition";
     public const string ToggleMinimap = "editor.toggleMinimap";
@@ -152,6 +153,8 @@ public static class CommandIds
     public const string AgentPickModel = "agent.pickModel";
     public const string AgentManageProviders = "agent.manageProviders";
     public const string AgentAddActiveFile = "agent.addActiveFile";
+    public const string AgentHistory = "agent.history";
+    public const string AgentAddSelection = "agent.addSelection";
     public const string ToggleInlineSuggestions = "editor.toggleInlineSuggestions";
     public const string TriggerInlineSuggestion = "editor.triggerInlineSuggestion";
     public const string PickInlineSuggestionsModel = "editor.pickInlineSuggestionsModel";

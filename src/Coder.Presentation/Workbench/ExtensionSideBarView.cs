@@ -20,6 +20,12 @@ public sealed class ExtensionSideBarView(string id, string title, string extensi
     /// <summary>For a view that shows a panel (<c>"type": "panel"</c>) rather than a terminal: its content and events.</summary>
     public Coder.Presentation.Extensions.PanelSurface? Panel { get; init; }
 
+    /// <summary>For a view that shows Coder's chat (<c>"type": "agent"</c>): the agent it talks to.</summary>
+    public string? AgentId { get; init; }
+
+    /// <summary>That chat, once the workbench made it (<see cref="WorkbenchViewModel.AgentChat"/>).</summary>
+    public Coder.Presentation.Agent.AgentViewModel? Chat { get; internal set; }
+
     /// <summary>True while a terminal runs in the view (the view sets it).</summary>
     public bool HasTerminal
     {

@@ -65,7 +65,7 @@ public sealed class EditorApi : IEditorApi, IDisposable
         "workspace/folders", "editor/open", "editor/list", "editor/selection", "editor/text", "editor/save", "editor/isDirty",
         "diff/review", "diff/close", "diff/closeAll", "diagnostics/get", "terminal/create", "window/showMessage",
         "window/showMessageRequest", "editor/setDecorations", "editor/clearDecorations",
-        "panel/show", "panel/close", "window/showOpenDialog",
+        "panel/show", "panel/close", "window/showOpenDialog", "view/show", "chat/addSelection",
     ];
 
     /// <summary>Something only one program hears (an event in its panel).</summary>
@@ -193,6 +193,28 @@ public sealed class EditorApi : IEditorApi, IDisposable
                     p.ValueKind == JsonValueKind.Object && p.TryGetProperty("multiple", out var multiple) && multiple.ValueKind == JsonValueKind.True);
                 return new JsonObject { ["paths"] = new JsonArray([.. picked.Select(path => (JsonNode)path)]) };
 
+            case "view/show":
+                var shown = OwnView(extension, String(p, "view"));
+                _workbench.ShowSecondaryView(shown.Id);
+                if (_workbench.AgentChat(shown) is { } shownChat)
+                {
+                    shownChat.Focus();
+                }
+
+                return new JsonObject();
+
+            case "chat/addSelection":
+                var target = OwnView(extension, String(p, "view"));
+                if (_workbench.AgentChat(target) is not { } chat)
+                {
+                    throw new ArgumentException($"{target.Id} isn't a chat view (\"type\": \"agent\").");
+                }
+
+                _workbench.ShowSecondaryView(target.Id);
+                var added = chat.AddActiveSelection();
+                chat.Focus();
+                return new JsonObject { ["added"] = added };
+
             default:
                 throw new InvalidOperationException($"Unknown method {method}.");
         }
@@ -300,6 +322,12 @@ public sealed class EditorApi : IEditorApi, IDisposable
     /// or one of its <c>"type": "panel"</c> views in the side bar. A new tab is shown; an existing one only with
     /// <c>reveal</c>.
     /// </summary>
+    /// <summary>One of the extension's own side-bar views, by id.</summary>
+    private ExtensionSideBarView OwnView(InstalledExtension extension, string? id) =>
+        id is not null && extension.Views.Any(v => v.Id == id) && _workbench.SecondaryViews.FirstOrDefault(v => v.Id == id) is { } view
+            ? view
+            : throw new ArgumentException($"{id ?? "(none)"} isn't one of {extension.DisplayName}'s views (coder.views).");
+
     private void ShowPanel(InstalledExtension extension, JsonElement p)
     {
         var panelId = String(p, "panel") ?? throw new ArgumentException("panel/show needs \"panel\" (one of coder.panels, or a panel view).");

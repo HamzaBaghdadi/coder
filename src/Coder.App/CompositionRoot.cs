@@ -60,7 +60,11 @@ public static class CompositionRoot
         var managed = new ManagedServers([Path.Combine(AppContext.BaseDirectory, "servers")], Path.Combine(dataFolder, "servers"));
         var workbench = new WorkbenchViewModel(new LocalFileSystem(), dialogs, settings, new ProcessLanguageServerLauncher(managed), themes, managed, extensions, sources, new VelopackUpdateService());
         // Coder Agent: the user's own providers. Keys are encrypted with DPAPI next to settings.json, never inside it.
-        workbench.EnableAgent(new AgentServices(AgentHttp, new DpapiApiKeyStore(Path.Combine(dataFolder, "agent", "api-keys.bin")), new ShellCommandRunner()));
+        // Chat history: one JSON file per chat in "agent/chats" next to settings.json.
+        workbench.EnableAgent(new AgentServices(AgentHttp, new DpapiApiKeyStore(Path.Combine(dataFolder, "agent", "api-keys.bin")), new ShellCommandRunner())
+        {
+            History = new Coder.Core.Ai.ChatHistoryStore(Path.Combine(dataFolder, "agent", "chats")),
+        });
         ThemeManager.Follow(workbench, themes); // before the window is built, so it opens in the right colors
         window = new MainWindow(workbench);
         CrashReporter.Install(message => workbench.StatusBar.Message = message);

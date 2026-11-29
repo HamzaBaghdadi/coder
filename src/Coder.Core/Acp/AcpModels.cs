@@ -68,6 +68,39 @@ public sealed record AcpDiffContent(string Path, string? OldText, string NewText
 /// <summary>The agent's plan for the turn (<c>plan</c>): each entry's text and status (<c>pending</c>, <c>in_progress</c>, <c>completed</c>).</summary>
 public sealed record AcpPlan(IReadOnlyList<(string Content, string Status)> Entries) : AcpUpdate;
 
+/// <summary>A command the agent takes in a prompt as <c>/name</c> (its slash commands and skills).</summary>
+/// <param name="Hint">What to type after the name, when it takes input.</param>
+public sealed record AcpCommand(string Name, string? Description, string? Hint);
+
+/// <summary>The agent's commands changed (<c>available_commands_update</c>).</summary>
+public sealed record AcpCommandsUpdate(IReadOnlyList<AcpCommand> Commands) : AcpUpdate;
+
+/// <summary>The agent switched mode itself (<c>current_mode_update</c>).</summary>
+public sealed record AcpModeUpdate(string ModeId) : AcpUpdate;
+
+/// <summary>How full the conversation's context is (<c>usage_update</c>): tokens used of the window, and the cost so far.</summary>
+public sealed record AcpUsageUpdate(long Used, long Size) : AcpUpdate
+{
+    public decimal? Cost { get; init; }
+
+    public string? Currency { get; init; }
+}
+
+/// <summary>A mode or model the agent offers for a session.</summary>
+public sealed record AcpChoice(string Id, string Name, string? Description);
+
+/// <summary>A session's id, and the modes and models it offers (each with the current one), when the agent has them.</summary>
+public sealed record AcpSessionInfo(string Id)
+{
+    public IReadOnlyList<AcpChoice> Modes { get; init; } = [];
+
+    public string? CurrentModeId { get; init; }
+
+    public IReadOnlyList<AcpChoice> Models { get; init; } = [];
+
+    public string? CurrentModelId { get; init; }
+}
+
 /// <summary>One choice the agent offers when it asks permission.</summary>
 /// <param name="Kind"><c>allow_once</c>, <c>allow_always</c>, <c>reject_once</c> or <c>reject_always</c>.</param>
 public sealed record AcpPermissionOption(string Id, string Name, string Kind)
@@ -133,6 +166,22 @@ public static class AcpJson
             "tool_call_update" => ParseToolCall(update, isUpdate: true),
             "plan" => update.TryGetProperty("entries", out var entries) && entries.ValueKind == JsonValueKind.Array
                 ? new AcpPlan([.. entries.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.Object).Select(e => (String(e, "content") ?? string.Empty, String(e, "status") ?? "pending"))])
+                : null,
+            "available_commands_update" => update.TryGetProperty("availableCommands", out var commands) && commands.ValueKind == JsonValueKind.Array
+                ? new AcpCommandsUpdate([.. commands.EnumerateArray()
+                    .Where(c => String(c, "name") is { Length: > 0 })
+                    .Select(c => new AcpCommand(String(c, "name")!.TrimStart('/'), String(c, "description"),
+                        c.TryGetProperty("input", out var input) && input.ValueKind == JsonValueKind.Object ? String(input, "hint") : null))])
+                : null,
+            "current_mode_update" => String(update, "currentModeId") is { } mode ? new AcpModeUpdate(mode) : null,
+            "usage_update" => update.TryGetProperty("used", out var used) && used.ValueKind == JsonValueKind.Number
+                              && update.TryGetProperty("size", out var size) && size.ValueKind == JsonValueKind.Number
+                ? new AcpUsageUpdate(used.GetInt64(), size.GetInt64())
+                {
+                    Cost = update.TryGetProperty("cost", out var cost) && cost.ValueKind == JsonValueKind.Object
+                           && cost.TryGetProperty("amount", out var amount) && amount.ValueKind == JsonValueKind.Number ? amount.GetDecimal() : null,
+                    Currency = update.TryGetProperty("cost", out var costInfo) && costInfo.ValueKind == JsonValueKind.Object ? String(costInfo, "currency") : null,
+                }
                 : null,
             _ => null,
         };

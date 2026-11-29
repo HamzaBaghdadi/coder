@@ -18,6 +18,9 @@ public sealed record AgentServices(HttpClient Http, IApiKeyStore Keys, ICommandR
 
     /// <summary>Starts a coding agent's program and connects to it (agent, working folder, host); tests can swap it.</summary>
     public Func<AgentServer, string, Coder.Core.Acp.IAcpClientHost, Coder.Core.Acp.AcpClient>? StartAgent { get; init; }
+
+    /// <summary>Where chats are saved; null keeps no history.</summary>
+    public ChatHistoryStore? History { get; init; }
 }
 
 /// <summary>What Coder Agent needs from the workbench.</summary>
@@ -62,9 +65,10 @@ public sealed partial class AgentViewModel : ObservableObject
     private ToolCallItem? _currentTool;
     private int _pasteCount;
 
-    public AgentViewModel(AgentServices services, AgentWorkspace workspace, UserSettings settings)
+    public AgentViewModel(AgentServices services, AgentWorkspace workspace, UserSettings settings, AgentChatOptions? options = null)
     {
         _services = services;
+        Options = options ?? AgentChatOptions.CoderAgent;
         _workspace = workspace;
         _ui = SynchronizationContext.Current;
         var configured = settings.AgentProviders is { } list
@@ -77,10 +81,33 @@ public sealed partial class AgentViewModel : ObservableObject
 
         _providerId = settings.AgentProvider ?? string.Empty;
         _model = settings.AgentModel ?? string.Empty;
+        if (Options.AgentId is { } lockedAgent)
+        {
+            _providerId = AgentProviderPrefix + lockedAgent;
+            _model = lockedAgent;
+        }
+
         SendCommand = new RelayCommand(() => _ = SendAsync());
         StopCommand = new RelayCommand(Stop);
         NewChatCommand = new RelayCommand(NewChat);
-        PickModelCommand = new RelayCommand(() => _ = ShowModelPickerAsync());
+        PickModelCommand = new RelayCommand(() =>
+        {
+            if (IsLockedToAgent)
+            {
+                if (HasAgentModels)
+                {
+                    PickAgentModel(); // the agent's own models (Opus, Sonnet…)
+                }
+                else
+                {
+                    _ = PrepareAgentAsync(); // they come with its session
+                }
+            }
+            else
+            {
+                _ = ShowModelPickerAsync();
+            }
+        });
         ToggleProvidersCommand = new RelayCommand(() => IsProvidersOpen = !IsProvidersOpen);
         RemoveAttachmentCommand = new RelayCommand(item =>
         {
@@ -92,7 +119,23 @@ public sealed partial class AgentViewModel : ObservableObject
         Attachments.CollectionChanged += (_, _) => OnPropertyChanged(nameof(CanSend));
         Items.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasMessages));
         WatchAgentServers();
+        if (services.History is { } history)
+        {
+            history.Changed += (_, _) => Post(() =>
+            {
+                if (IsHistoryOpen)
+                {
+                    RefreshHistory();
+                }
+            });
+        }
     }
+
+    /// <summary>Who this chat talks to and where its history goes.</summary>
+    public AgentChatOptions Options { get; }
+
+    /// <summary>This chat talks to one extension agent only (its own view): no model picker, no providers.</summary>
+    public bool IsLockedToAgent => Options.AgentId is not null;
 
     public ObservableCollection<ChatItem> Items { get; } = [];
 
@@ -114,6 +157,7 @@ public sealed partial class AgentViewModel : ObservableObject
             if (SetProperty(ref _input, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(CanSend));
+                UpdateSlashSuggestions();
             }
         }
     }
@@ -134,11 +178,20 @@ public sealed partial class AgentViewModel : ObservableObject
 
     public bool HasMessages => Items.Count > 0;
 
+    /// <summary>Who replies: the picked coding agent, else Coder Agent.</summary>
+    private string Author => SelectedAgent?.Name ?? (IsLockedToAgent ? Options.Title : "Coder Agent");
+
     /// <summary>The providers page (keys, addresses) shows instead of the chat.</summary>
     public bool IsProvidersOpen
     {
         get => _isProvidersOpen;
-        set => SetProperty(ref _isProvidersOpen, value);
+        set
+        {
+            if (SetProperty(ref _isProvidersOpen, value) && value)
+            {
+                IsHistoryOpen = false;
+            }
+        }
     }
 
     /// <summary>A short message above the input (an attachment refused, no model chosen…); null when none.</summary>
@@ -162,7 +215,8 @@ public sealed partial class AgentViewModel : ObservableObject
     public string ProviderId => _providerId;
 
     /// <summary>The model button's text.</summary>
-    public string ModelLabel => SelectedAgent is { } agent ? $"{agent.Name} · Agent"
+    public string ModelLabel => IsLockedToAgent ? AgentModelName ?? SelectedAgent?.Name ?? Options.Title
+        : SelectedAgent is { } agent ? $"{agent.Name} · Agent"
         : _providerId.StartsWith(AgentProviderPrefix, StringComparison.Ordinal) ? "Pick a model"
         : Provider is { } provider && Model.Length > 0
         ? $"{(provider.FindModel(Model)?.DisplayName ?? Model)} · {provider.Config.Name}"
@@ -185,13 +239,24 @@ public sealed partial class AgentViewModel : ObservableObject
     /// <summary>Switches to a model (remembered in settings).</summary>
     public void SelectModel(string providerId, string model)
     {
+        if (IsLockedToAgent)
+        {
+            return; // an agent's own view talks to that agent only
+        }
+
         _providerId = providerId;
         _model = model;
         OnPropertyChanged(nameof(Provider));
         OnPropertyChanged(nameof(Model));
         OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(ProviderId));
+        RaiseSessionChoices();
+        UpdateSlashSuggestions();
         SettingsChanged?.Invoke(this, EventArgs.Empty);
+        if (SelectedAgent is not null)
+        {
+            _ = PrepareAgentAsync(); // its models, modes and commands, before the first message
+        }
     }
 
     public void Focus() => FocusRequested?.Invoke(this, EventArgs.Empty);
@@ -199,6 +264,14 @@ public sealed partial class AgentViewModel : ObservableObject
     public void NewChat()
     {
         Stop();
+        SaveChat();
+        _chatId = null;
+        _resumeSessionId = null;
+        _resumeAgentId = null;
+        ChatTitle = string.Empty;
+        OnPropertyChanged(nameof(ChatId));
+        IsHistoryOpen = false;
+        IsProvidersOpen = false;
         Items.Clear();
         _conversation.Clear();
         ResetAgentSession();
@@ -207,6 +280,7 @@ public sealed partial class AgentViewModel : ObservableObject
         Usage = string.Empty;
         OnPropertyChanged(nameof(HasMessages));
         Focus();
+        PrepareIfRunning();
     }
 
     public void Stop() => _run?.Cancel();
@@ -219,10 +293,22 @@ public sealed partial class AgentViewModel : ObservableObject
             return;
         }
 
+        DismissSlashSuggestions();
+        if (Attachments.Count == 0 && RunOwnCommand(Input))
+        {
+            return; // /clear, /history
+        }
+
         if (_providerId.StartsWith(AgentProviderPrefix, StringComparison.Ordinal))
         {
             if (SelectedAgent is not { } agent)
             {
+                if (IsLockedToAgent)
+                {
+                    Notice = $"{Options.Title} isn't ready: its extension isn't installed or enabled.";
+                    return;
+                }
+
                 Notice = "That agent isn't installed anymore. Pick another.";
                 await ShowModelPickerAsync();
                 return;
@@ -233,6 +319,7 @@ public sealed partial class AgentViewModel : ObservableObject
             Input = string.Empty;
             Attachments.Clear();
             Notice = null;
+            BeginChat(prompt, attached);
             await SendToAgentAsync(agent, prompt, attached);
             return;
         }
@@ -257,9 +344,11 @@ public sealed partial class AgentViewModel : ObservableObject
         Attachments.Clear();
         Notice = null;
         var message = await BuildMessageAsync(text, attachments, provider.FindModel(Model));
+        BeginChat(text, attachments);
         Items.Add(new UserMessageItem(text, attachments));
         OnPropertyChanged(nameof(HasMessages));
         _conversation.Add(message);
+        SaveChat();
         await RunAsync(provider, Model);
     }
 
@@ -289,6 +378,7 @@ public sealed partial class AgentViewModel : ObservableObject
         using var run = new CancellationTokenSource();
         _run = run;
         IsBusy = true;
+        var chat = _chatId;
         try
         {
             await foreach (var item in loop.RunAsync(_conversation, model, run.Token))
@@ -320,6 +410,10 @@ public sealed partial class AgentViewModel : ObservableObject
             _currentTool = null;
             _run = null;
             IsBusy = false;
+            if (chat is not null && chat == _chatId)
+            {
+                SaveChat(); // not when the chat was replaced (New Chat, another opened) while it ran
+            }
         }
     }
 
@@ -371,6 +465,10 @@ public sealed partial class AgentViewModel : ObservableObject
                 if (step.Usage is { } usage)
                 {
                     Usage = $"{usage.PromptTokens:N0} in · {usage.CompletionTokens:N0} out";
+                    if (Provider?.FindModel(Model)?.ContextLength is { } window)
+                    {
+                        SetContextUsage(usage.PromptTokens + usage.CompletionTokens, window, null); // the ring beside Send
+                    }
                 }
 
                 break;
@@ -381,7 +479,7 @@ public sealed partial class AgentViewModel : ObservableObject
     {
         if (_streaming is null)
         {
-            _streaming = new AssistantMessageItem();
+            _streaming = new AssistantMessageItem { Author = Author };
             Items.Add(_streaming);
         }
 

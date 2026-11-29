@@ -50,6 +50,7 @@ public sealed partial class AgentViewModel
     public async Task StopAgentsAsync()
     {
         Stop();
+        SaveChat();
         foreach (var connection in _agentConnections.Values.ToList())
         {
             if (connection.Client is { } client)
@@ -70,6 +71,18 @@ public sealed partial class AgentViewModel
         _agentTools.Clear();
         _agentToolContent.Clear();
         _agentPlan = null;
+        _sessionGeneration++; // a session still opening belongs to the chat before
+        _sessionOpening = null;
+        ClearContextUsage();
+    }
+
+    /// <summary>After New Chat or opening a chat: its session opens at once when the agent already runs (no new consent asked).</summary>
+    private void PrepareIfRunning()
+    {
+        if (SelectedAgent is { } agent && _agentConnections.TryGetValue(agent.Id, out var connection) && connection.Client is { IsClosed: false })
+        {
+            _ = PrepareAgentAsync();
+        }
     }
 
     /// <summary>Agents uninstalled while running are stopped.</summary>
@@ -104,20 +117,16 @@ public sealed partial class AgentViewModel
     {
         Items.Add(new UserMessageItem(text, attachments));
         OnPropertyChanged(nameof(HasMessages));
+        SaveChat();
         using var run = new CancellationTokenSource();
         _run = run;
         IsBusy = true;
+        var chat = _chatId;
         try
         {
-            var client = await ConnectAgentAsync(agent, run.Token);
-            if (_agentSessionId is null || _agentSessionFor != agent.Id)
-            {
-                _agentSessionId = await client.NewSessionAsync(WorkingDirectory(), run.Token);
-                _agentSessionFor = agent.Id;
-            }
-
+            var (client, session) = await EnsureAgentSessionAsync(agent, sending: true, run.Token);
             var prompt = await BuildAgentPromptAsync(text, attachments, client.AcceptsImages, agent.Name);
-            var stop = await client.PromptAsync(_agentSessionId, prompt, run.Token);
+            var stop = await client.PromptAsync(session, prompt, run.Token);
             EndStreaming();
             switch (stop.Value)
             {
@@ -139,15 +148,9 @@ public sealed partial class AgentViewModel
         {
             AddNotice("Stopped.", isError: false);
         }
-        catch (AcpException exception)
+        catch (Exception exception) when (exception is AcpException or IOException or System.ComponentModel.Win32Exception or InvalidOperationException or TimeoutException)
         {
-            AddNotice(exception.AuthRequired
-                ? $"{agent.Name} needs you to sign in first. {exception.Message}"
-                : $"{agent.Name}: {exception.Message}", isError: true);
-        }
-        catch (Exception exception) when (exception is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or TimeoutException)
-        {
-            AddNotice($"{agent.Name} couldn't start: {exception.Message}", isError: true);
+            AddNotice(AgentError(agent, exception), isError: true);
         }
         finally
         {
@@ -155,18 +158,144 @@ public sealed partial class AgentViewModel
             CancelPending();
             _run = null;
             IsBusy = false;
+            if (chat is not null && chat == _chatId)
+            {
+                SaveChat();
+            }
         }
     }
+
+    private static string AgentError(AgentServer agent, Exception exception) => exception switch
+    {
+        AcpException { AuthRequired: true } => $"{agent.Name} needs you to sign in first. {exception.Message}",
+        AcpException => $"{agent.Name}: {exception.Message}",
+        _ => $"{agent.Name} couldn't start: {exception.Message}",
+    };
+
+    /// <summary>
+    /// Starts the picked agent and opens this chat's session ahead of the first message (when its view shows, or
+    /// it's picked), so its models, modes and commands are there to choose from. Problems show as a notice.
+    /// </summary>
+    public async Task PrepareAgentAsync()
+    {
+        if (SelectedAgent is not { } agent || IsBusy || (_agentSessionId is not null && _agentSessionFor == agent.Id))
+        {
+            return;
+        }
+
+        try
+        {
+            await EnsureAgentSessionAsync(agent, sending: false, CancellationToken.None);
+        }
+        catch (Exception exception) when (exception is AcpException or IOException or System.ComponentModel.Win32Exception or InvalidOperationException or TimeoutException or OperationCanceledException)
+        {
+            Notice = AgentError(agent, exception);
+        }
+    }
+
+    /// <summary>
+    /// The agent's connection and this chat's session, opening it once: a prepare and a message at the same time
+    /// share one. A session opened for a chat that was replaced meanwhile (New Chat) is not used.
+    /// </summary>
+    private async Task<(AcpClient Client, string Session)> EnsureAgentSessionAsync(AgentServer agent, bool sending, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var client = await ConnectAgentAsync(agent, cancellationToken);
+            if (_agentSessionId is { } open && _agentSessionFor == agent.Id)
+            {
+                return (client, open);
+            }
+
+            var generation = _sessionGeneration;
+            _sessionOpening ??= OpenSessionAsync(client, agent, sending);
+            var opening = _sessionOpening;
+            AcpSessionInfo info;
+            try
+            {
+                info = await opening.WaitAsync(cancellationToken);
+            }
+            finally
+            {
+                if (ReferenceEquals(_sessionOpening, opening) && opening.IsCompleted)
+                {
+                    _sessionOpening = null;
+                }
+            }
+
+            if (generation != _sessionGeneration)
+            {
+                continue; // the chat changed while it opened: open one for the new chat
+            }
+
+            if (_agentSessionId is null)
+            {
+                _agentSessionId = info.Id;
+                _agentSessionFor = agent.Id;
+                await ApplySessionInfoAsync(client, info);
+            }
+
+            return (client, _agentSessionId);
+        }
+    }
+
+    /// <summary>
+    /// The session for this chat: an opened chat continues its saved session when the agent can load sessions
+    /// (its replay is ignored: the chat already shows it); otherwise, or when that fails, a new one.
+    /// </summary>
+    private async Task<AcpSessionInfo> OpenSessionAsync(AcpClient client, AgentServer agent, bool sending)
+    {
+        var resume = _resumeAgentId == agent.Id ? _resumeSessionId : null;
+        var continuing = resume is not null || Items.OfType<UserMessageItem>().Count() > (sending ? 1 : 0);
+        _resumeSessionId = null;
+        _resumeAgentId = null;
+        if (resume is not null && client.CanLoadSessions)
+        {
+            try
+            {
+                return await client.LoadSessionAsync(resume, WorkingDirectory(), CancellationToken.None);
+            }
+            catch (AcpException exception)
+            {
+                AddNotice($"{agent.Name} couldn't continue the earlier session ({exception.Message}), so this starts a new one.", isError: false);
+                continuing = false;
+            }
+        }
+
+        if (continuing)
+        {
+            AddNotice($"{agent.Name} starts a new session here: it doesn't remember the messages above.", isError: false);
+        }
+
+        return await client.StartSessionAsync(WorkingDirectory(), CancellationToken.None);
+    }
+
 
     /// <summary>The agent's running connection, starting its program (after the user's consent) when needed.</summary>
     private async Task<AcpClient> ConnectAgentAsync(AgentServer agent, CancellationToken cancellationToken)
     {
         WatchAgentServers();
-        if (_agentConnections.TryGetValue(agent.Id, out var existing) && existing.Client is { IsClosed: false } running)
+        if (!_agentStarts.ContainsKey(agent.Id) && _agentConnections.TryGetValue(agent.Id, out var existing) && existing.Client is { IsClosed: false } running)
         {
-            return running;
+            return running; // started and initialized
         }
 
+        // One start at a time: a prepare and a message starting together share it.
+        if (!_agentStarts.TryGetValue(agent.Id, out var starting))
+        {
+            starting = StartAgentAsync(agent);
+            _agentStarts[agent.Id] = starting;
+            _ = starting.ContinueWith(_ => Post(() => _agentStarts.Remove(agent.Id)), TaskScheduler.Default);
+        }
+
+        return await starting.WaitAsync(cancellationToken);
+    }
+
+    private readonly Dictionary<string, Task<AcpClient>> _agentStarts = new(StringComparer.Ordinal);
+
+    private async Task<AcpClient> StartAgentAsync(AgentServer agent)
+    {
+        var cancellationToken = CancellationToken.None;
         if (!await agent.AllowAsync())
         {
             throw new AcpException($"{agent.Source} isn't allowed to run on this computer. Allow it to use {agent.Name}.");
@@ -232,6 +361,11 @@ public sealed partial class AgentViewModel
 
     private void HandleAgentUpdate(string sessionId, AcpUpdate update)
     {
+        if (HandleSessionUpdate(sessionId, update))
+        {
+            return;
+        }
+
         if (sessionId != _agentSessionId)
         {
             return; // an older session's late update

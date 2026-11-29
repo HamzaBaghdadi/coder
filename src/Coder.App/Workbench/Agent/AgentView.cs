@@ -35,16 +35,42 @@ public sealed class AgentView : DockPanel, IPathDropTarget
     private readonly Border _dropHint;
     private bool _stickToBottom = true;
 
-    public AgentView(AgentViewModel agent)
+    /// <param name="workbench">For the maximize button (the chat fills the window); null leaves it out.</param>
+    public AgentView(AgentViewModel agent, Coder.Presentation.Workbench.WorkbenchViewModel? workbench = null)
     {
         _agent = agent;
         Background = Brushes.Transparent; // the secondary side bar panel shows through
         DragDrop.SetAllowDrop(this, true);
 
         var newChat = new FlatButton(Icons.Plus, "New Chat") { Command = agent.NewChatCommand };
-        var providers = new FlatButton(Icons.Key, "Providers and API Keys") { Command = agent.ToggleProvidersCommand }
+        var history = new FlatButton(Icons.History, "Chat History") { Command = agent.ToggleHistoryCommand, IsVisible = agent.CanKeepHistory }
+            .BindClass("active", agent, a => a.IsHistoryOpen);
+        var providers = new FlatButton(Icons.Key, "Providers and API Keys") { Command = agent.ToggleProvidersCommand, IsVisible = !agent.IsLockedToAgent }
             .BindClass("active", agent, a => a.IsProvidersOpen);
-        Children.Add(SideBarHeader.Create("Coder Agent", newChat, providers).Dock(Dock.Top));
+        var maximize = new FlatButton(Icons.Expand, "Maximize Chat") { IsVisible = workbench is not null };
+        if (workbench is not null)
+        {
+            maximize.Click += (_, _) => workbench.IsSecondarySideBarMaximized = !workbench.IsSecondarySideBarMaximized;
+            void UpdateMaximize()
+            {
+                var on = workbench.IsSecondarySideBarMaximized;
+                ((Icon)maximize.Content!).Data = on ? Icons.Collapse : Icons.Expand;
+                var name = on ? "Restore Chat" : "Maximize Chat";
+                AutomationProperties.SetName(maximize, name);
+                ToolTip.SetTip(maximize, name);
+            }
+
+            workbench.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(Coder.Presentation.Workbench.WorkbenchViewModel.IsSecondarySideBarMaximized))
+                {
+                    UpdateMaximize();
+                }
+            };
+            UpdateMaximize();
+        }
+
+        Children.Add(SideBarHeader.Create(agent.Options.Title, newChat, history, providers, maximize).Dock(Dock.Top));
 
         _input = new TextBox
         {
@@ -55,10 +81,10 @@ public sealed class AgentView : DockPanel, IPathDropTarget
             BorderThickness = new Thickness(0),
             Background = Brushes.Transparent,
             Padding = new Thickness(Spacing.M, Spacing.M, Spacing.M, Spacing.XS),
-            PlaceholderText = "Ask Coder Agent… Drop files or paste images",
+            PlaceholderText = $"Ask {agent.Options.Title}… Drop files or paste images",
             Styles = { CommandPaletteView.BorderlessField() }, // the composer card draws the field's edge and focus
         }.Bind(TextBox.TextProperty, agent, x => x.Input, Avalonia.Data.BindingMode.TwoWay);
-        AutomationProperties.SetName(_input, "Message Coder Agent");
+        AutomationProperties.SetName(_input, $"Message {agent.Options.Title}");
         _input.AddHandler(KeyDownEvent, OnInputKeyDown, RoutingStrategies.Tunnel);
 
         _scroller = new ScrollViewer
@@ -112,22 +138,45 @@ public sealed class AgentView : DockPanel, IPathDropTarget
                 Children =
                 {
                     new Icon(Icons.Attach, 28) { Foreground = Palette.Accent, HorizontalAlignment = HorizontalAlignment.Center },
-                    new TextBlock { Text = "Drop to attach to the chat", FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center },
+                    new TextBlock { Text = "Drop to attach to the chat", FontWeight = FontWeight.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center },
                 },
             },
         };
+
+        // The chat's title above the messages, like VS Code's chat: what this conversation is about.
+        var title = new TextBlock
+        {
+            FontSize = Typography.SmallSize,
+            Foreground = Palette.TextSecondary,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(Spacing.M, 0, Spacing.M, Spacing.XS),
+        }
+            .Bind(TextBlock.TextProperty, agent, x => x.ChatTitle)
+            .Bind(IsVisibleProperty, agent, x => x.ChatTitle, t => !string.IsNullOrEmpty(t));
+        title.Bind(ToolTip.TipProperty, agent, x => x.ChatTitle);
 
         var chat = new DockPanel
         {
             Children =
             {
+                title.Dock(Dock.Top),
                 Composer().Dock(Dock.Bottom),
                 new Panel { Children = { EmptyState(), _scroller } },
             },
-        }.Bind(IsVisibleProperty, agent, x => x.IsProvidersOpen, open => !open);
+        };
+        void UpdatePages() => chat.IsVisible = !agent.IsProvidersOpen && !agent.IsHistoryOpen;
+        agent.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AgentViewModel.IsProvidersOpen) or nameof(AgentViewModel.IsHistoryOpen))
+            {
+                UpdatePages();
+            }
+        };
+        UpdatePages();
 
         var providersPage = new AgentProvidersView(agent).Bind(IsVisibleProperty, agent, x => x.IsProvidersOpen);
-        Children.Add(new Panel { Children = { chat, providersPage, _dropHint } });
+        var historyPage = new AgentHistoryView(agent).Bind(IsVisibleProperty, agent, x => x.IsHistoryOpen);
+        Children.Add(new Panel { Children = { chat, providersPage, historyPage, _dropHint } });
 
         AddHandler(DragDrop.DragEnterEvent, OnDragOver);
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
@@ -165,22 +214,51 @@ public sealed class AgentView : DockPanel, IPathDropTarget
         var attach = new FlatButton(Icons.Attach, "Attach Files…", 15);
         attach.Click += async (_, _) => await PickFilesAsync();
 
+        // The model: a picker of models (Coder Agent), or of the agent's own models (an agent's chat).
         var modelLabel = new TextBlock { FontSize = Typography.SmallSize, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }
             .Bind(TextBlock.TextProperty, _agent, x => x.ModelLabel);
+        var chevron = new Icon(Icons.ChevronDown, 12) { Foreground = Palette.TextSecondary };
         var model = new FlatButton
         {
             Padding = new Thickness(6, 2),
             Command = _agent.PickModelCommand,
             HorizontalAlignment = HorizontalAlignment.Left,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Children = { modelLabel, chevron } },
+        };
+        AutomationProperties.SetName(model, "Pick Model");
+        model.Bind(ToolTip.TipProperty, _agent, x => x.ModelLabel, label => $"Model: {label}");
+        if (_agent.IsLockedToAgent)
+        {
+            void UpdatePicker() => chevron.IsVisible = model.IsHitTestVisible = _agent.HasAgentModels; // its models come with its session
+            _agent.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(AgentViewModel.HasAgentModels))
+                {
+                    UpdatePicker();
+                }
+            };
+            UpdatePicker();
+        }
+
+        // The agent's mode (Ask before edits, Edit automatically, Plan…), when it has modes.
+        var mode = new FlatButton
+        {
+            Padding = new Thickness(6, 2),
+            Command = _agent.PickModeCommand,
             Content = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 4,
-                Children = { modelLabel, new Icon(Icons.ChevronDown, 12) { Foreground = Palette.TextSecondary } },
+                Children =
+                {
+                    new TextBlock { FontSize = Typography.SmallSize, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }
+                        .Bind(TextBlock.TextProperty, _agent, x => x.ModeLabel),
+                    new Icon(Icons.ChevronDown, 12) { Foreground = Palette.TextSecondary },
+                },
             },
-        };
-        AutomationProperties.SetName(model, "Pick Model");
-        model.Bind(ToolTip.TipProperty, _agent, x => x.ModelLabel, label => $"Model: {label}");
+        }.Bind(IsVisibleProperty, _agent, x => x.HasAgentModes);
+        AutomationProperties.SetName(mode, "Pick Mode");
+        mode.Bind(ToolTip.TipProperty, _agent, x => x.ModeLabel, label => $"Mode: {label}");
 
         // Send: a small solid accent square with rounded corners (the primary colors).
         var send = new FlatButton(Icons.Send, "Send (Enter)", 14)
@@ -197,7 +275,8 @@ public sealed class AgentView : DockPanel, IPathDropTarget
         var stop = new FlatButton(Icons.Stop, "Stop (Escape)", 14) { Classes = { "secondary" }, Command = _agent.StopCommand, Width = 28, Height = 28, Padding = new Thickness(0) }
             .Bind(IsVisibleProperty, _agent, x => x.IsBusy);
         var usage = new TextBlock { FontSize = Typography.CaptionSize, Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, Spacing.S, 0) }
-            .Bind(TextBlock.TextProperty, _agent, x => x.Usage);
+            .Bind(TextBlock.TextProperty, _agent, x => x.Usage)
+            .Bind(IsVisibleProperty, _agent, x => x.HasContextUsage, ring => !ring);
 
         var toolbar = new DockPanel
         {
@@ -206,10 +285,13 @@ public sealed class AgentView : DockPanel, IPathDropTarget
             {
                 attach.Dock(Dock.Left),
                 new Panel { Children = { send, stop } }.Dock(Dock.Right),
+                ContextRing().Dock(Dock.Right),
                 usage.Dock(Dock.Right),
+                mode.Dock(Dock.Left),
                 model,
             },
         };
+
 
         // A rounded card; its border turns accent with the focus halo while the text box inside has focus.
         // Both states come from styles (a local BorderBrush would win over them).
@@ -242,11 +324,140 @@ public sealed class AgentView : DockPanel, IPathDropTarget
         };
         BindFocusHalo(box);
 
+
         return new StackPanel
         {
             Margin = new Thickness(Spacing.S, 0, Spacing.S, Spacing.S),
-            Children = { notice, box },
+            Children = { notice, SlashPopup(), box },
         };
+    }
+
+    /// <summary>
+    /// How full the context is, as a ring beside Send that fills clockwise (amber from 80%); its tooltip says the
+    /// tokens used of the window, and the cost when the agent reports it.
+    /// </summary>
+    private Control ContextRing()
+    {
+        const double size = 16;
+        var track = new Avalonia.Controls.Shapes.Ellipse { Width = size, Height = size, Stroke = Palette.Border, StrokeThickness = 2.5 };
+        var fill = new Avalonia.Controls.Shapes.Arc { Width = size, Height = size, StartAngle = -90, StrokeThickness = 2.5, Stroke = Palette.Accent, StrokeLineCap = PenLineCap.Round };
+        var ring = new Panel
+        {
+            Width = size,
+            Height = size,
+            Margin = new Thickness(0, 0, Spacing.S, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent, // the tooltip shows anywhere on it
+            Children = { track, fill },
+        }.Bind(IsVisibleProperty, _agent, x => x.HasContextUsage);
+        AutomationProperties.SetName(ring, "Context Usage");
+
+        void Update()
+        {
+            fill.SweepAngle = Math.Max(4, _agent.ContextFraction * 360);
+            fill.Stroke = _agent.ContextFraction >= 0.8 ? Palette.Warning : Palette.Accent;
+            ToolTip.SetTip(ring, _agent.ContextText);
+        }
+
+        _agent.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AgentViewModel.ContextFraction) or nameof(AgentViewModel.ContextText))
+            {
+                Update();
+            }
+        };
+        Update();
+        return ring;
+    }
+
+    /// <summary>
+    /// The command list above the input while a /command is typed: the agent's commands and skills, and the chat's
+    /// own. Up and Down move, Tab or Enter take one, Escape closes it; clicking takes one too.
+    /// </summary>
+    private Control SlashPopup()
+    {
+        var rows = new StackPanel { Spacing = 1 };
+        var scroller = new ScrollViewer { MaxHeight = 260, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled, Content = rows };
+        var popup = new Border
+        {
+            Classes = { "slash-popup" },
+            Background = Palette.Elevated,
+            BorderBrush = Palette.BorderStrong,
+            BorderThickness = new Thickness(1),
+            CornerRadius = Spacing.RadiusLarge,
+            Padding = new Thickness(Spacing.XS),
+            Margin = new Thickness(0, 0, 0, Spacing.XS),
+            Child = scroller,
+        }.Bind(IsVisibleProperty, _agent, x => x.HasSlashSuggestions);
+
+        void Rebuild()
+        {
+            rows.Children.Clear();
+            for (var i = 0; i < _agent.SlashSuggestions.Count; i++)
+            {
+                var command = _agent.SlashSuggestions[i];
+                var index = i;
+                var selected = i == _agent.SlashIndex;
+                var name = new TextBlock
+                {
+                    Text = command.Label + (command.Hint is { } hint ? $" {hint}" : string.Empty),
+                    FontSize = Typography.SmallSize,
+                    FontWeight = Typography.Strong,
+                    Foreground = Palette.TextPrimary,
+                    VerticalAlignment = VerticalAlignment.Center,
+                };
+                var description = new TextBlock
+                {
+                    Text = command.Description ?? string.Empty,
+                    FontSize = Typography.SmallSize,
+                    Foreground = Palette.TextSecondary,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(Spacing.S, 0, 0, 0),
+                };
+                var source = new TextBlock
+                {
+                    Text = command.Source,
+                    FontSize = Typography.CaptionSize,
+                    Foreground = Palette.TextMuted,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(Spacing.S, 0, 0, 0),
+                };
+                var row = new Border
+                {
+                    Classes = { "slash-row" },
+                    Background = selected ? Palette.Selected : Brushes.Transparent,
+                    CornerRadius = Spacing.RadiusMedium,
+                    Padding = new Thickness(Spacing.S, 4),
+                    Cursor = new Cursor(StandardCursorType.Hand),
+                    Child = new DockPanel { Children = { name.Dock(Dock.Left), source.Dock(Dock.Right), description } },
+                };
+                ToolTip.SetTip(row, command.Description);
+                row.PointerPressed += (_, e) =>
+                {
+                    e.Handled = true;
+                    _agent.SlashIndex = index;
+                    _agent.AcceptSlashSuggestion();
+                    _input.Focus();
+                    _input.CaretIndex = _input.Text?.Length ?? 0;
+                };
+                rows.Children.Add(row);
+                if (selected)
+                {
+                    Dispatcher.UIThread.Post(() => row.BringIntoView(), DispatcherPriority.Loaded);
+                }
+            }
+        }
+
+        _agent.SlashSuggestions.CollectionChanged += (_, _) => Rebuild();
+        _agent.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(AgentViewModel.SlashIndex))
+            {
+                Rebuild();
+            }
+        };
+        return popup;
     }
 
     /// <summary>
@@ -276,7 +487,101 @@ public sealed class AgentView : DockPanel, IPathDropTarget
         ThemeManager.Changed += (_, _) => Apply();
     }
 
-    private Control EmptyState()
+    private Control EmptyState() => _agent.IsLockedToAgent ? AgentEmptyState() : ModelEmptyState();
+
+    /// <summary>An agent's own chat with no messages: what it is, and its recent chats to pick up again.</summary>
+    private Control AgentEmptyState()
+    {
+        var name = _agent.Options.Title;
+        return new StackPanel
+        {
+            Classes = { "agent-empty" },
+            Margin = new Thickness(Spacing.L, Spacing.XL),
+            Spacing = Spacing.M,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new Icon(Icons.Sparkle, 36) { Foreground = Palette.AccentBright, HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock { Text = name, Classes = { "title" }, HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock
+                {
+                    Text = $"Ask {name} about your code, or ask it to make a change. Before it edits a file or runs a command, it asks you here, and shows each change as a diff.",
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    Foreground = Palette.TextSecondary,
+                    LineHeight = 19,
+                },
+                new TextBlock
+                {
+                    Text = "Drag files here from the explorer, a tab or Windows, paste an image, or press Ctrl+Alt+L to add the selection.",
+                    TextWrapping = TextWrapping.Wrap,
+                    TextAlignment = TextAlignment.Center,
+                    FontSize = Typography.SmallSize,
+                    Foreground = Palette.TextMuted,
+                },
+                RecentChats(),
+            },
+        }.Bind(IsVisibleProperty, _agent, x => x.HasMessages, has => !has);
+    }
+
+    /// <summary>The last few chats, to pick one up again from the empty chat; "Show all chats" opens the history.</summary>
+    private Control RecentChats()
+    {
+        var recent = new ItemsControl
+        {
+            ItemsPanel = new FuncTemplate<Panel?>(() => new StackPanel { Spacing = 2 }),
+            ItemTemplate = Templates.Row<ChatHistoryRow>(row => new FlatButton
+            {
+                Command = row.OpenCommand,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Left,
+                Padding = new Thickness(Spacing.S, 4),
+                Content = new DockPanel
+                {
+                    Children =
+                    {
+                        new TextBlock { Text = row.Detail, FontSize = Typography.CaptionSize, Foreground = Palette.TextMuted, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(Spacing.S, 0, 0, 0) }.Dock(Dock.Right),
+                        new TextBlock { Text = row.Label, TextTrimming = TextTrimming.CharacterEllipsis, FontSize = Typography.SmallSize, VerticalAlignment = VerticalAlignment.Center },
+                    },
+                },
+            }),
+        };
+        var recentTitle = new TextBlock { Text = "Recent chats", FontSize = Typography.CaptionSize, FontWeight = Typography.Strong, Foreground = Palette.TextMuted, Margin = new Thickness(Spacing.S, Spacing.M, 0, 0) };
+        var showAll = new FlatButton
+        {
+            Command = _agent.ToggleHistoryCommand,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(Spacing.S, 3),
+            Content = new TextBlock { Text = "Show all chats", FontSize = Typography.SmallSize, Foreground = Palette.Accent },
+        };
+
+        void UpdateRecent()
+        {
+            if (_agent.HasMessages || _agent.IsHistoryOpen)
+            {
+                return;
+            }
+
+            _agent.RefreshHistory();
+            var chats = _agent.HistoryRows.Where(r => !r.IsHeader).ToList();
+            recent.ItemsSource = chats.Take(5).ToList();
+            recentTitle.IsVisible = recent.IsVisible = chats.Count > 0;
+            showAll.IsVisible = chats.Count > 5;
+        }
+
+        _agent.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(AgentViewModel.HasMessages) or nameof(AgentViewModel.IsHistoryOpen))
+            {
+                UpdateRecent();
+            }
+        };
+        UpdateRecent();
+
+        return new StackPanel { Children = { recentTitle, recent, showAll } };
+    }
+
+    private Control ModelEmptyState()
     {
         var ready = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Typography.SmallSize, Foreground = Palette.TextSecondary, TextAlignment = TextAlignment.Center };
         void UpdateReady()
@@ -332,12 +637,39 @@ public sealed class AgentView : DockPanel, IPathDropTarget
                 },
                 ready,
                 setup,
+                RecentChats(),
             },
         }.Bind(IsVisibleProperty, _agent, x => x.HasMessages, has => !has);
     }
 
     private void OnInputKeyDown(object? sender, KeyEventArgs e)
     {
+        // The /command list, while it shows, takes the arrows, Tab, Enter and Escape.
+        if (_agent.HasSlashSuggestions && e.KeyModifiers == KeyModifiers.None)
+        {
+            switch (e.Key)
+            {
+                case Key.Up:
+                    e.Handled = true;
+                    _agent.SlashIndex--;
+                    return;
+                case Key.Down:
+                    e.Handled = true;
+                    _agent.SlashIndex++;
+                    return;
+                case Key.Tab:
+                case Key.Enter:
+                    e.Handled = true;
+                    _agent.AcceptSlashSuggestion();
+                    _input.CaretIndex = _input.Text?.Length ?? 0;
+                    return;
+                case Key.Escape:
+                    e.Handled = true;
+                    _agent.DismissSlashSuggestions();
+                    return;
+            }
+        }
+
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;

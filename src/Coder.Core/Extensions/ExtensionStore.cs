@@ -302,7 +302,16 @@ public sealed class ExtensionStore(string folder, HttpClient http)
                         && coderSection.TryGetProperty("views", out var viewList) && viewList.ValueKind == JsonValueKind.Array
                 ? viewList.EnumerateArray()
                     .Where(v => String(v, "id") is { Length: > 0 } && String(v, "title") is { Length: > 0 } && (String(v, "location") ?? "secondarySidebar") == "secondarySidebar")
-                    .Select(v => new ExtensionView(String(v, "id")!, String(v, "title")!, String(v, "command")) { Type = String(v, "type") == "panel" ? "panel" : "terminal" })
+                    .Select(v => new ExtensionView(String(v, "id")!, String(v, "title")!, String(v, "command"))
+                    {
+                        Type = String(v, "type") switch
+                        {
+                            "panel" => "panel",
+                            "agent" when String(v, "agent") is { Length: > 0 } => "agent",
+                            _ => "terminal",
+                        },
+                        Agent = String(v, "type") == "agent" ? String(v, "agent") : null,
+                    })
                     .ToList()
                 : [];
             var programs = root.TryGetProperty("coder", out var coder) && coder.ValueKind == JsonValueKind.Object

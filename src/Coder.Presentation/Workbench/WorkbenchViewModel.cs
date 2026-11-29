@@ -174,6 +174,10 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Editors.PropertyChanged += (_, e) =>
         {
             OnPropertyChanged(nameof(Title));
+            if (e.PropertyName == nameof(EditorGroupViewModel.ActiveTab) && Editors.ActiveTab is not null)
+            {
+                IsSecondarySideBarMaximized = false; // a file opened (from the chat, Ctrl+P…): the editors come back
+            }
 
             // The explorer shows the file being edited (opened from Ctrl+P, a definition, a tab…), like VS Code.
             if (e.PropertyName == nameof(EditorGroupViewModel.ActiveTab) && Settings.ExplorerAutoReveal && Editors.ActiveTab?.FilePath is { } shown)
@@ -261,7 +265,30 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     /// <summary>Coder Agent, the chat in the secondary side bar; null until <see cref="EnableAgent"/> (tests may leave it off).</summary>
     public Coder.Presentation.Agent.AgentViewModel? Agent { get; private set; }
 
-    /// <summary>Turns on Coder Agent: the chat, its commands and its providers.</summary>
+    private Coder.Presentation.Agent.AgentServices? _agentServices;
+    private Coder.Presentation.Agent.AgentWorkspace? _agentWorkspace;
+
+    /// <summary>
+    /// The chat of an extension's agent view (<c>"type": "agent"</c>): Coder's chat, talking only to that
+    /// agent, with its own history. Made on first use; null without Coder Agent (tests) or for other views.
+    /// </summary>
+    public Coder.Presentation.Agent.AgentViewModel? AgentChat(ExtensionSideBarView view)
+    {
+        if (view.AgentId is not { } agentId || _agentServices is null || _agentWorkspace is null)
+        {
+            return null;
+        }
+
+        return view.Chat ??= new Coder.Presentation.Agent.AgentViewModel(_agentServices, _agentWorkspace, Settings,
+            new Coder.Presentation.Agent.AgentChatOptions(view.Id, view.Title) { AgentId = agentId });
+    }
+
+    /// <summary>The chat the user sees: an agent view's when it is the side bar's tab, else Coder Agent.</summary>
+    private Coder.Presentation.Agent.AgentViewModel VisibleChat() =>
+        IsSecondarySideBarVisible && ActiveSecondaryView is { } id && SecondaryViews.FirstOrDefault(v => v.Id == id) is { } view && AgentChat(view) is { } chat
+            ? chat
+            : Agent!;
+
     /// <summary>Runs extension programs (null until <see cref="EnableExtensionHost"/>).</summary>
     public Coder.Presentation.Extensions.ExtensionHost? ExtensionHost { get; private set; }
 
@@ -281,8 +308,16 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         ExtensionHost = new Coder.Presentation.Extensions.ExtensionHost(_extensionStore, trust, _dialogs, Commands,
             new Coder.Presentation.Extensions.EditorApi(this, _fileSystem, _dialogs), launcher, message => StatusBar.Message = message, SecondaryViews, AgentServers);
         ExtensionHost.LanguageServersChanged += (_, removed) => _ = Languages.ServersChangedAsync(removed); // Angular and the like
-        SecondaryViews.CollectionChanged += (_, _) =>
+        SecondaryViews.CollectionChanged += (_, e) =>
         {
+            foreach (var removed in e.OldItems?.OfType<ExtensionSideBarView>() ?? [])
+            {
+                if (removed.Chat is { } chat && SecondaryViews.All(v => v.Chat != chat))
+                {
+                    _ = chat.StopAgentsAsync(); // its extension was uninstalled or changed the view: the chat is saved, its agent ends
+                }
+            }
+
             if (ActiveSecondaryView is { } id && SecondaryViews.All(v => v.Id != id))
             {
                 ActiveSecondaryView = null; // its extension was uninstalled
@@ -308,8 +343,33 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         {
             AgentServers = AgentServers,
         };
+        _agentServices = services;
+        _agentWorkspace = workspace;
         Agent = new Coder.Presentation.Agent.AgentViewModel(services, workspace, Settings);
         Register(CommandIds.AgentFocus, "Coder Agent", "Open Chat", "Ctrl+Alt+I", ShowAgent);
+        Register(CommandIds.AgentHistory, "Chat", "Show Chat History", null, () =>
+        {
+            var chat = VisibleChat();
+            if (chat == Agent)
+            {
+                ShowAgent();
+            }
+
+            chat.IsHistoryOpen = true;
+        });
+        Register(CommandIds.AgentAddSelection, "Chat", "Add Selection to Chat", "Ctrl+Alt+L", () =>
+        {
+            var chat = VisibleChat();
+            if (chat == Agent)
+            {
+                ShowAgent();
+            }
+
+            if (chat.AddActiveSelection())
+            {
+                chat.Focus();
+            }
+        });
         Register(CommandIds.AgentNewChat, "Coder Agent", "New Chat", null, () =>
         {
             ShowAgent();
@@ -587,7 +647,31 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     public bool IsSecondarySideBarVisible
     {
         get => _isSecondarySideBarVisible;
-        set => SetProperty(ref _isSecondarySideBarVisible, value);
+        set
+        {
+            if (SetProperty(ref _isSecondarySideBarVisible, value) && !value)
+            {
+                IsSecondarySideBarMaximized = false; // hidden: it comes back at its usual width
+            }
+        }
+    }
+
+    private bool _isSecondarySideBarMaximized;
+
+    /// <summary>
+    /// The secondary side bar (the chat) fills the window, the editors and the side bar hidden. Opening a file or
+    /// hiding it puts the layout back.
+    /// </summary>
+    public bool IsSecondarySideBarMaximized
+    {
+        get => _isSecondarySideBarMaximized;
+        set
+        {
+            if (SetProperty(ref _isSecondarySideBarMaximized, value) && value)
+            {
+                IsSecondarySideBarVisible = true;
+            }
+        }
     }
 
     /// <summary>The code in miniature on the right of the editor.</summary>
@@ -885,7 +969,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     /// </summary>
     public void OpenTerminal(TerminalRequest request, bool replace = false)
     {
-        if (request.View is { } id && SecondaryViews.FirstOrDefault(v => v.Id == id) is { } view)
+        if (request.View is { } id && SecondaryViews.FirstOrDefault(v => v.Id == id) is { AgentId: null } view)
         {
             ShowSecondaryView(id);
             if (view.HasTerminal && !replace)
@@ -901,7 +985,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         }
 
         IsTerminalVisible = true;
-        TerminalRequested?.Invoke(this, request);
+        TerminalRequested?.Invoke(this, request with { View = null }); // a chat view has no terminal: the panel takes it
     }
 
     /// <summary>Text extensions show after line ends (<c>editor/setDecorations</c>), such as Error Lens's messages.</summary>
@@ -1153,6 +1237,11 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         if (Agent is not null)
         {
             await Agent.StopAgentsAsync(); // coding agents (ACP processes) end with Coder
+        }
+
+        foreach (var chat in SecondaryViews.Select(v => v.Chat).OfType<Coder.Presentation.Agent.AgentViewModel>().ToList())
+        {
+            await chat.StopAgentsAsync();
         }
 
         if (ExtensionHost is not null)
@@ -1498,6 +1587,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.OpenRecent, "File", "Open Recent…", "Ctrl+R", ShowRecentProjects);
         Register(CommandIds.TogglePanel, "View", "Toggle Panel", "Ctrl+J", () => IsPanelVisible = !IsPanelVisible);
         Register(CommandIds.ToggleSecondarySideBar, "View", "Toggle Secondary Side Bar", "Ctrl+Alt+B", () => IsSecondarySideBarVisible = !IsSecondarySideBarVisible);
+        Register(CommandIds.ToggleMaximizedSecondarySideBar, "View", "Toggle Maximized Secondary Side Bar (Chat)", null, () => IsSecondarySideBarMaximized = !IsSecondarySideBarMaximized);
         Register(CommandIds.ToggleMinimap, "View", "Toggle Minimap", null, () => IsMinimapVisible = !IsMinimapVisible);
         Register(CommandIds.TogglePrimarySideBarPosition, "View", "Toggle Primary Side Bar Position (Left/Right)", null, () => IsSideBarOnRight = !IsSideBarOnRight);
         Register(CommandIds.ActivityBarPosition, "View", "Activity Bar Position…", null, ShowActivityBarPositionPicker);

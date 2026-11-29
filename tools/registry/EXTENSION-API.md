@@ -31,6 +31,11 @@ In Coder's registry, entries with a program must be verified.
   `[{ "id": "claude-code.view", "title": "Claude Code", "location": "secondarySidebar", "command": "claude-code.open" }]`.
   A view shows a terminal the program opens in it (`terminal/create` with `view`). Showing the tab
   before that runs the view's `command`; so does pressing Enter after its shell exits.
+  With `"type": "agent"` and `"agent": "<id of one of its coder.agents>"` (0.7.0+), the tab is **Coder's own
+  chat**, talking only to that agent: streamed replies, tool cards, permission cards with diffs, drag and drop,
+  New Chat and a chat history of its own. Showing it runs no command (the agent starts with the first message);
+  `terminal/create` with this `view` opens in the terminal panel instead. Older Coder versions ignore the type and
+  run the view's `command`, so keep one that opens a terminal for them.
 - `coder.languageServers` brings language servers that run with Node.js, without a program of its own:
   `[{ "name", "languages": ["html"], "npm": ["pkg@1.2.3"], "script": "pkg/server.js", "args": [...],
   "rootMarkers": ["angular.json"], "activation": { "files": ["angular.json"], "dependencies": ["@angular/core"] },
@@ -96,6 +101,8 @@ lines and UTF-16 columns (as in LSP). Errors come back as JSON-RPC errors with a
 | `window/showOpenDialog` | `{title?, multiple?}` | `{paths: [path]}`: files the user picked to open (empty when they cancelled). 0.5.0+. |
 | `editor/setDecorations` | `{path, decorations: [{line, text, kind?}]}` | `{}`. 0.5.0+. Text after the end of lines (zero-based `line`), in faint italics; `kind` (`error`, `warning`, `information`, `hint`) colors it like a diagnostic, on a light tint. Replaces this extension's decorations in that file (an empty array clears them); other extensions' stay, and where two decorate a line the more severe shows. Up to 10,000 per file, 500 characters each. They're cleared when the program stops. |
 | `editor/clearDecorations` | none | `{}`. 0.5.0+. Removes all of this extension's decorations. |
+| `view/show` | `{view}` | `{}`. 0.7.0+. Opens the secondary side bar on one of the extension's own views (a chat view also takes the focus). |
+| `chat/addSelection` | `{view}` | `{added}`. 0.7.0+. Attaches the active editor's selection (its lines; the whole file when nothing is selected) to one of the extension's `"type": "agent"` views, and shows it. `added` is false when no file is open. |
 | `window/log` | `{text}` | notification; ignored for now. |
 
 ## Running a program in a terminal
@@ -175,6 +182,21 @@ in Coder unchanged.
   default button), with the tool's `diff`, if any, as a preview with "Open Diff". Stop answers `cancelled`.
 - New Chat starts a new session with the same process. The process ends when the extension is uninstalled or
   Coder closes.
+- Chats are saved in Coder's chat history with their session id (0.7.0+). Opening one again and sending a message
+  calls `session/load` (`{sessionId, cwd, mcpServers}`) when the agent's `agentCapabilities.loadSession` is true, and
+  goes on in that session; updates the agent replays while loading are ignored (Coder shows the chat it saved).
+  Without `loadSession`, or when loading fails, Coder opens a new session and says so in the chat.
+- An agent's own chat view opens its session as soon as it shows (and Coder Agent, when the agent is picked), so
+  what the session offers is there before the first message (0.7.0+):
+  - `modes` (`{currentModeId, availableModes: [{id, name, description}]}`) in the `session/new` or `session/load`
+    result: a mode button by the input, which calls `session/set_mode`; `current_mode_update` moves it.
+  - `models` (`{currentModelId, availableModels: [{modelId, name, description}]}`): the model button picks among
+    them (`session/set_model`). The mode and model picked carry over to the chat's next sessions.
+  - `available_commands_update` (`{availableCommands: [{name, description, input?: {hint}}]}`): typing `/` lists
+    them above the input (Tab or Enter completes). They're sent as typed. `/clear` (a new chat) and `/history` are
+    Coder's own and never reach the agent.
+  - `usage_update` (`{used, size, cost?: {amount, currency}}`): a ring beside Send shows how full the context is
+    (amber from 80%), with the tokens and the cost in its tooltip.
 - An error whose code is `-32000` (ACP's `auth_required`), or whose message says to log in, is shown as "needs you to
   sign in".
 

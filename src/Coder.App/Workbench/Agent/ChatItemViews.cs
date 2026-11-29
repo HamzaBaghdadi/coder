@@ -112,7 +112,7 @@ public static class ChatItemViews
         var root = new StackPanel
         {
             Spacing = Spacing.XS,
-            Children = { Header(Icons.Sparkle, "Coder Agent"), working, reasoningToggle, reasoningText, markdown },
+            Children = { Header(Icons.Sparkle, item.Author), working, reasoningToggle, reasoningText, markdown },
         };
         root.Classes.Add("chat-assistant");
         root.AttachedToVisualTree += (_, _) =>
