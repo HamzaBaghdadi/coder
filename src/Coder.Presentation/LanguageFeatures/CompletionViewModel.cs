@@ -319,7 +319,31 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
 
     /// <summary>Where an item's text starts: its own edit range when the server gave one, else the word start.</summary>
     private int ReplaceStart(CompletionItem item, EditorTabViewModel tab) =>
-        item.TextEdit is { } edit ? Math.Min(tab.Document.GetOffset(edit.Range.Start), tab.Editor.Selection.Start) : _wordStart;
+        item.TextEdit is { } edit ? Math.Min(tab.Document.GetOffset(edit.Range.Start), tab.Editor.Selection.Start)
+        : item.Kind == CompletionItemKind.Snippet && item.IsSnippet && _snippetItems.Contains(item) ? SnippetStart(item.Label, tab)
+        : _wordStart;
+
+    /// <summary>
+    /// Where a snippet's typed prefix starts. Prefixes may hold characters a word stops at (Angular's
+    /// <c>a-ngFor</c>): when the text before the caret, reaching back over them, is the start of the prefix,
+    /// all of it is replaced (else accepting would leave the <c>a-</c> behind).
+    /// </summary>
+    private int SnippetStart(string prefix, EditorTabViewModel tab)
+    {
+        var document = tab.Document;
+        var caret = tab.Editor.Selection.Active;
+        var lineStart = document.GetLineStart(document.GetLineOfOffset(caret));
+        for (var start = Math.Max(lineStart, caret - prefix.Length); start < _wordStart; start++)
+        {
+            var boundary = start == lineStart || (!IsWordChar(tab, document[start - 1]) && document[start - 1] is not ('-' or ':' or '.'));
+            if (boundary && prefix.StartsWith(document.GetText(start, caret - start), StringComparison.OrdinalIgnoreCase))
+            {
+                return start;
+            }
+        }
+
+        return _wordStart;
+    }
 
     private void Detach()
     {

@@ -68,6 +68,9 @@ public sealed class MessageDialogTests
 
             Assert.True(Modal.IsOpen);
             Assert.Equal(800, dialog.Bounds.Width);           // the scrim covers the whole window
+            var primary = dialog.Buttons.Last();
+            Assert.True(primary.IsFocused);                    // Enter picks it at once…
+            Assert.DoesNotContain(":focus-visible", primary.Classes); // …but no keyboard outline until the user tabs
             SaveScreenshot(window, "dialog");
 
             window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);

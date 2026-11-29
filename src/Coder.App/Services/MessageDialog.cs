@@ -111,7 +111,9 @@ internal sealed class MessageDialog<T> : Border
         Modal.OpenCount++;
 
         Opacity = 1;
-        Avalonia.Threading.Dispatcher.UIThread.Post(() => (_primary ?? Buttons.FirstOrDefault())?.Focus(NavigationMethod.Tab),
+        // The keys work at once (Enter picks the primary choice, Escape cancels, Tab moves between choices), but
+        // without the keyboard focus outline: it shows only once the user actually tabs.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => (_primary ?? Buttons.FirstOrDefault())?.Focus(NavigationMethod.Unspecified),
             Avalonia.Threading.DispatcherPriority.Loaded);
         return _result.Task;
     }

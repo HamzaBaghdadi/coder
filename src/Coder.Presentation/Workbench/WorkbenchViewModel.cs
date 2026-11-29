@@ -98,7 +98,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Editors = new EditorGroupViewModel(fileSystem, dialogs);
         StatusBar = new StatusBarViewModel(Editors);
         Find = new FindViewModel(Editors);
-        Languages = new LanguageServices(languageServers, Editors, () => Explorer.RootPath, CustomLanguageServers);
+        Languages = new LanguageServices(languageServers, Editors, () => Explorer.RootPath, CustomLanguageServers, () => ExtensionHost?.LanguageServers ?? []);
         Languages.Notice += (_, message) => StatusBar.Message = message;
         Completion = new CompletionViewModel(Languages, Editors, new Coder.Core.Snippets.SnippetCatalog(_extensionStore), () => Explorer.RootPath);
         SignatureHelp = new SignatureHelpViewModel(Languages, Editors);
@@ -280,6 +280,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         var trust = new Coder.Core.Extensions.ExtensionTrust(Path.Combine(_extensionStore.Folder, ".trust.json"));
         ExtensionHost = new Coder.Presentation.Extensions.ExtensionHost(_extensionStore, trust, _dialogs, Commands,
             new Coder.Presentation.Extensions.EditorApi(this, _fileSystem, _dialogs), launcher, message => StatusBar.Message = message, SecondaryViews, AgentServers);
+        ExtensionHost.LanguageServersChanged += (_, removed) => _ = Languages.ServersChangedAsync(removed); // Angular and the like
         SecondaryViews.CollectionChanged += (_, _) =>
         {
             if (ActiveSecondaryView is { } id && SecondaryViews.All(v => v.Id != id))
@@ -477,6 +478,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         ColorTheme = synced.ColorTheme ?? ColorTheme;
         IsSideBarOnRight = synced.SideBarLocation == "right";
         ActivityBarLocation = synced.ActivityBarLocation ?? "side";
+        Settings.ActivityBarOrder = synced.ActivityBarOrder ?? [];
+        Settings.SecondaryActivityBarOrder = synced.SecondaryActivityBarOrder ?? [];
         IsMinimapVisible = synced.ShowMinimap;
         MinimapRendersCharacters = synced.MinimapRenderCharacters;
         TerminalProfileId = synced.TerminalProfile ?? string.Empty;
@@ -924,6 +927,34 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     {
         IsSecondarySideBarVisible = true;
         ActiveSecondaryView = id;
+    }
+
+    /// <summary>Clicking a view's icon in the secondary activity bar: shows it, or hides the side bar if it is the one showing.</summary>
+    public void ToggleSecondaryView(string? id)
+    {
+        if (IsSecondarySideBarVisible && ActiveSecondaryView == id)
+        {
+            IsSecondarySideBarVisible = false;
+        }
+        else
+        {
+            ShowSecondaryView(id);
+        }
+    }
+
+    /// <summary>Remembers the order the user dragged an activity bar's items into (it syncs like other settings).</summary>
+    public void SaveActivityBarOrder(bool secondary, IReadOnlyList<string> ids)
+    {
+        if (secondary)
+        {
+            Settings.SecondaryActivityBarOrder = [.. ids];
+        }
+        else
+        {
+            Settings.ActivityBarOrder = [.. ids];
+        }
+
+        Sync?.NotifyLocalChange();
     }
 
     /// <summary>Asks the terminal panel to open find in the active terminal.</summary>
@@ -1480,6 +1511,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.ShowExtensions, "View", "Show Extensions", "Ctrl+Shift+X", () => ShowSideBarView(SideBarView.Extensions));
         Register(CommandIds.ShowSourceControl, "View", "Show Source Control", "Ctrl+Shift+G", () => ShowSideBarView(SideBarView.SourceControl));
         Register(CommandIds.GitCommit, "Git", "Commit", null, SourceControl.CommitAsync);
+        Register(CommandIds.GitCommitAmend, "Git", "Commit (Amend)", null, SourceControl.AmendAsync);
+        Register(CommandIds.GitInit, "Git", "Initialize Repository", null, SourceControl.InitializeRepositoryAsync);
         Register(CommandIds.GitRefresh, "Git", "Refresh", null, SourceControl.RefreshAsync);
         Register(CommandIds.GitStageAll, "Git", "Stage All Changes", null, SourceControl.StageAllAsync);
         Register(CommandIds.GitCheckout, "Git", "Checkout to…", null, ShowBranchPickerAsync);

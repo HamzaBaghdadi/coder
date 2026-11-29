@@ -101,6 +101,8 @@ public static class CommandIds
     public const string SettingsSyncTurnOff = "settingsSync.turnOff";
     public const string SettingsSyncSignOut = "settingsSync.signOut";
     public const string GitCommit = "git.commit";
+    public const string GitCommitAmend = "git.commitAmend";
+    public const string GitInit = "git.init";
     public const string GitRefresh = "git.refresh";
     public const string GitStageAll = "git.stageAll";
     public const string GitCheckout = "git.checkout";

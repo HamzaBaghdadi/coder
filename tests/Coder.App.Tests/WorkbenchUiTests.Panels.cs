@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -65,11 +66,23 @@ public sealed partial class WorkbenchUiTests
             method.SelectedIndex = 1;
             Assert.Equal(("method", "change", "POST"), Read(await NextPanelEventAsync(program)));
 
-            // New content (the response arrived): the same text box, still holding what was typed.
+            // New content while typing (the program redraws on every change): the same text box, still holding
+            // what was typed, and still focused with the caret where it was, so the next keys land in it.
+            url.Focus();
+            url.CaretIndex = 8;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(url.IsFocused);
             await program.Call("panel/show", new JsonObject { ["panel"] = "helper.request", ["key"] = "r1", ["content"] = RequestPanel("https://api.example.com/orders", "{ \"ok\": true }") });
             Dispatcher.UIThread.RunJobs();
             Assert.Same(url, panel.ControlFor("url"));
             Assert.Equal("https://api.example.com/orders", url.Text);
+            Assert.True(url.IsFocused, "the text box lost the focus when the panel was redrawn");
+            Assert.Equal(8, url.CaretIndex);
+            window.KeyTextInput("x");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("https://xapi.example.com/orders", url.Text);
+            url.Text = "https://api.example.com/orders";
+            await NextPanelEventAsync(program); // the change those two edits reported
             Assert.Equal("{ \"ok\": true }", ((CodeEditor)panel.ControlFor("response")!).Tab!.Document.GetText());
             Assert.True(((CodeEditor)panel.ControlFor("response")!).Tab!.Document.IsReadOnly);
 

@@ -107,8 +107,93 @@ public sealed partial class GitRepository
         }
     }
 
-    public Task CommitAsync(string message, CancellationToken cancellationToken = default) =>
-        RunAsync(["commit", "--quiet", "--cleanup=strip", "-m", message], cancellationToken);
+    public Task CommitAsync(string message, CancellationToken cancellationToken = default) => CommitAsync(message, amend: false, cancellationToken);
+
+    /// <summary>Commits the staged changes; with <paramref name="amend"/>, into the last commit instead (an empty message keeps its message).</summary>
+    public Task CommitAsync(string message, bool amend, CancellationToken cancellationToken = default) =>
+        RunAsync(
+            [
+                "commit", "--quiet", "--cleanup=strip",
+                .. amend ? (string[])["--amend"] : [],
+                .. amend && string.IsNullOrWhiteSpace(message) ? (string[])["--no-edit"] : ["-m", message],
+            ],
+            cancellationToken);
+
+    /// <summary>The last commit's full message, or null when there is no commit yet.</summary>
+    public async Task<string?> LastCommitMessageAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await RunAsync(["log", "-1", "--format=%B"], cancellationToken)).TrimEnd();
+        }
+        catch (GitException)
+        {
+            return null; // no commits yet
+        }
+    }
+
+    /// <summary>Creates a repository in <paramref name="folder"/> (<c>git init</c>) and opens it.</summary>
+    /// <exception cref="GitException">Git couldn't create it.</exception>
+    public static async Task<GitRepository> InitAsync(string folder, CancellationToken cancellationToken = default)
+    {
+        await new GitRepository(Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder))).RunAsync(["init", "--quiet"], cancellationToken);
+        return Open(folder) ?? throw new GitException($"git init didn't create a repository in {folder}.");
+    }
+
+    /// <summary>
+    /// Writes a file's exact bytes at a revision (<c>HEAD</c>, a commit, or an empty revision for the index) to
+    /// <paramref name="destination"/>: for images and other binary files, which text output would corrupt.
+    /// False when the file doesn't exist there.
+    /// </summary>
+    public async Task<bool> SaveFileAsync(string path, string revision, string destination, CancellationToken cancellationToken = default)
+    {
+        var start = new ProcessStartInfo(Lsp.ExecutableLocator.Find("git") ?? "git")
+        {
+            WorkingDirectory = Root,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (var argument in (string[])["-c", "core.quotepath=false", "show", $"{revision}:{Relative([path]).Single()}"])
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
+        start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+        Process process;
+        try
+        {
+            process = Process.Start(start) ?? throw new GitException("Could not start git.");
+        }
+        catch (Win32Exception exception)
+        {
+            throw new GitException($"Could not start git: {exception.Message}");
+        }
+
+        using (process)
+        {
+            process.StandardInput.Close();
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var error = process.StandardError.ReadToEndAsync(cancellationToken);
+            await using (var file = File.Create(destination))
+            {
+                await process.StandardOutput.BaseStream.CopyToAsync(file, cancellationToken);
+            }
+
+            await process.WaitForExitAsync(cancellationToken);
+            await error;
+            if (process.ExitCode != 0)
+            {
+                File.Delete(destination);
+                return false;
+            }
+
+            return true;
+        }
+    }
 
     /// <summary>
     /// Puts <paramref name="content"/> into the index as the file's staged version, leaving the working

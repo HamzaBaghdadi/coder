@@ -52,6 +52,59 @@ public sealed record ExtensionPanel(string Id, string Title);
 /// <param name="Program">The program for this machine, or null when there is none for this platform.</param>
 public sealed record ExtensionAgent(string Id, string Name, string? Program, IReadOnlyList<string> Arguments);
 
+/// <summary>
+/// A language server an extension brings (<c>coder.languageServers</c>): an npm package Coder installs into the
+/// extension's own folder on first use (or ships in its <c>server</c> folder) and runs with Node.js, beside the
+/// file's main server, in the projects it is for.
+/// </summary>
+/// <param name="Packages">npm packages as <c>name@version</c> (pinned).</param>
+/// <param name="Script">The script to run, relative to node_modules (<c>@angular/language-server/index.js</c>).</param>
+/// <param name="Arguments">Its arguments; <c>${projectRoot}</c> and <c>${serverHome}</c> (the folder holding its node_modules) are filled in.</param>
+/// <param name="RootMarkers">Files that mark a project's root for it (<c>angular.json</c>).</param>
+/// <param name="ActivationFiles">It runs for a project with one of these files in its root...</param>
+/// <param name="ActivationDependencies">...or one of these packages in its package.json.</param>
+public sealed record ExtensionLanguageServer(
+    string Name,
+    IReadOnlyList<string> Languages,
+    IReadOnlyList<string> Packages,
+    string Script,
+    IReadOnlyList<string> Arguments,
+    IReadOnlyList<string> RootMarkers,
+    IReadOnlyList<string> ActivationFiles,
+    IReadOnlyList<string> ActivationDependencies)
+{
+    /// <summary>Its configuration (<c>workspace/configuration</c>), as JSON keyed by section.</summary>
+    public string? Settings { get; init; }
+
+    /// <summary>Options sent with <c>initialize</c> (JSON).</summary>
+    public string? InitializationOptions { get; init; }
+
+    /// <summary>Whether a project (by its root folder) is one it is for.</summary>
+    public bool IsUsedBy(string root)
+    {
+        try
+        {
+            if (ActivationFiles.Any(file => File.Exists(Path.Combine(root, file))))
+            {
+                return true;
+            }
+
+            var package = Path.Combine(root, "package.json");
+            if (ActivationDependencies.Count == 0 || !File.Exists(package))
+            {
+                return false;
+            }
+
+            var text = File.ReadAllText(package);
+            return ActivationDependencies.Any(dependency => text.Contains($"\"{dependency}\"", StringComparison.Ordinal));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+}
+
 /// <summary>An extension in Coder's extensions folder.</summary>
 /// <param name="Themes">The color themes it contributes (their labels).</param>
 public sealed record InstalledExtension(string Id, string DisplayName, string Publisher, string Description, string Version, string Folder, IReadOnlyList<string> Themes)
@@ -82,6 +135,9 @@ public sealed record InstalledExtension(string Id, string DisplayName, string Pu
 
     /// <summary>The coding agents it brings to Coder Agent (<c>coder.agents</c>).</summary>
     public IReadOnlyList<ExtensionAgent> Agents { get; init; } = [];
+
+    /// <summary>The language servers it brings (<c>coder.languageServers</c>); they run only with the user's consent, like a program.</summary>
+    public IReadOnlyList<ExtensionLanguageServer> LanguageServers { get; init; } = [];
 
     /// <summary>The SHA-256 of the package it was installed from, when Coder recorded it; consent to run its program is tied to it.</summary>
     public string? PackageSha256 { get; init; }

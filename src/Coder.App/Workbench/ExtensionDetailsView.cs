@@ -115,12 +115,23 @@ public sealed class ExtensionDetailsView : DockPanel
         var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.S, Margin = new Thickness(0, Spacing.S, 0, 0) };
         if (item.IsInstalled)
         {
+            if (item.HasUpdate)
+            {
+                actions.Children.Add(ExtensionsView.Action($"Update to v{item.UpdateVersion}", $"Update {item.DisplayName}", item.Update, primary: true)
+                    .Bind(IsEnabledProperty, item, x => x.IsBusy, busy => !busy));
+            }
+
             if (item.HasThemes)
             {
-                actions.Children.Add(ExtensionsView.Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: true));
+                actions.Children.Add(ExtensionsView.Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: !item.HasUpdate));
             }
 
             actions.Children.Add(ExtensionsView.Action("Uninstall", $"Uninstall {item.DisplayName}", item.Uninstall, primary: false));
+            if (item.HasUpdate)
+            {
+                actions.Children.Add(new TextBlock { Classes = { "secondary" }, FontSize = Typography.SmallSize, VerticalAlignment = VerticalAlignment.Center }
+                    .Bind(TextBlock.TextProperty, item, x => x.Status));
+            }
         }
         else
         {

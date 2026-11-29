@@ -89,9 +89,13 @@ public sealed class OpenVsxSource(HttpClient http, string baseUrl = "https://ope
 /// Coder's own registry: one <c>index.json</c> (in a GitHub repository, where publishing is a pull
 /// request, like Zed's), listing packages in the same layout as VS Code's. Its address is a setting.
 /// </summary>
-public sealed class CoderRegistrySource(HttpClient http, string indexUrl) : IExtensionSource
+public sealed class CoderRegistrySource(HttpClient http, string indexUrl, TimeSpan? cacheLifetime = null) : IExtensionSource
 {
+    /// <summary>The index is read again after this, so new versions show up while Coder runs (and offer Update).</summary>
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromMinutes(5);
+
     private IReadOnlyList<ExtensionListing>? _all;
+    private DateTime _loadedAt;
 
     public string Name => "Coder";
 
@@ -101,7 +105,12 @@ public sealed class CoderRegistrySource(HttpClient http, string indexUrl) : IExt
 
     public async Task<IReadOnlyList<ExtensionListing>> SearchAsync(string query, CancellationToken cancellationToken = default)
     {
-        _all ??= await LoadAsync(cancellationToken);
+        if (_all is null || DateTime.UtcNow - _loadedAt > (cacheLifetime ?? CacheLifetime))
+        {
+            _all = await LoadAsync(cancellationToken);
+            _loadedAt = DateTime.UtcNow;
+        }
+
         var words = query.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         return _all.Where(e => words.All(word => e.DisplayName.Contains(word, StringComparison.OrdinalIgnoreCase)
                                                  || e.Id.Contains(word, StringComparison.OrdinalIgnoreCase)

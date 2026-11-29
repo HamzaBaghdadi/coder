@@ -158,16 +158,29 @@ public sealed class SourceControlView : DockPanel
                 {
                     Margin = new Thickness(Spacing.M, 0, Spacing.M, Spacing.S),
                     Spacing = Spacing.S,
-                    Children = { message, commit, error },
+                    Children = { message, CommitRow(commit, sourceControl), error },
                 }.Dock(Dock.Top),
                 ChangesAndHistory(changes, new HistoryView(sourceControl.History), sourceControl.History),
             },
         }.Bind(IsVisibleProperty, sourceControl, x => x.HasRepository);
 
         var noRepository = EmptyState(Icons.SourceControl, GitRepository.IsGitInstalled
-                ? "The open folder is not in a git repository. Open a folder inside one to see its changes here."
+                ? "The open folder is not in a git repository yet."
                 : "Git was not found. Install git and restart Coder to use Source Control.")
             .Bind(IsVisibleProperty, sourceControl, x => x.HasRepository, has => !has);
+        var initialize = new FlatButton
+        {
+            Classes = { "primary" },
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(Spacing.L, 6),
+            Content = "Initialize Repository",
+            Command = new RelayCommand(() => _ = sourceControl.InitializeRepositoryAsync()),
+        }.Bind(IsVisibleProperty, sourceControl, x => x.CanInitialize);
+        AutomationProperties.SetName(initialize, "Initialize Repository");
+        noRepository.Children.Add(initialize);
+        noRepository.Children.Add(new TextBlock { Foreground = Palette.Danger, TextWrapping = TextWrapping.Wrap, FontSize = Typography.SmallSize, MaxWidth = 260, TextAlignment = TextAlignment.Center }
+            .Bind(TextBlock.TextProperty, sourceControl, x => x.Message)
+            .Bind(IsVisibleProperty, sourceControl, x => x.Message, text => text.Length > 0));
 
         Children.Add(SideBarHeader.Create("Source Control",
             new FlatButton(Icons.Check, "Commit (Ctrl+Enter)") { Command = new RelayCommand(() => _ = sourceControl.CommitAsync()) },
@@ -340,6 +353,34 @@ public sealed class SourceControlView : DockPanel
 
     private static FlatButton SmallButton(Avalonia.Media.Geometry icon, string name, Func<Task> action) =>
         new(icon, name, 14) { Width = 22, Height = 22, Command = new RelayCommand(() => _ = action()) };
+
+    /// <summary>
+    /// The Commit button with an arrow beside it for the other ways to commit (like VS Code's): Commit, and
+    /// Commit (Amend), which folds the staged changes into the last commit.
+    /// </summary>
+    private static Grid CommitRow(FlatButton commit, SourceControlViewModel sourceControl)
+    {
+        var commitItem = new MenuItem { Header = "Commit" };
+        commitItem.Click += (_, _) => _ = sourceControl.CommitAsync();
+        var amendItem = new MenuItem { Header = "Commit (Amend)" };
+        amendItem.Click += (_, _) => _ = sourceControl.AmendAsync();
+        var more = new FlatButton(Icons.ChevronDown, "More Commit Actions", 14)
+        {
+            Classes = { "primary" },
+            Width = 30,
+            Height = double.NaN,
+            VerticalAlignment = VerticalAlignment.Stretch,
+            Padding = new Thickness(0),
+            ContextMenu = new ContextMenu { ItemsSource = new Control[] { commitItem, amendItem } },
+        }.Bind(IsEnabledProperty, sourceControl, x => x.IsBusy, busy => !busy);
+        more.Click += (_, _) => more.ContextMenu?.Open(more);
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,2,Auto") };
+        Grid.SetColumn(commit, 0);
+        Grid.SetColumn(more, 2);
+        row.Children.Add(commit);
+        row.Children.Add(more);
+        return row;
+    }
 
     /// <summary>A quiet empty state: an icon over one line of help text, top-aligned and centered.</summary>
     private static StackPanel EmptyState(Avalonia.Media.Geometry icon, string text) => new()

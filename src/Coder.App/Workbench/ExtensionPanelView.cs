@@ -9,6 +9,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Coder.App.Controls;
 using Coder.App.Mvvm;
 using Coder.App.Editor;
@@ -76,6 +77,9 @@ public sealed class ExtensionPanelView : Border
 
     private void Render()
     {
+        // Kept controls are moved into the new layout, and a control taken out of the tree loses the keyboard
+        // focus: remember who had it (and a text box's caret and selection) to give it back after.
+        var focus = FocusedNode();
         _previous = _controls;
         _controls = [];
         var content = _surface?.Content;
@@ -87,11 +91,41 @@ public sealed class ExtensionPanelView : Border
         }
 
         _previous = [];
+        if (focus is { } had && _controls.TryGetValue(had.Id, out var again) && again.IsAttachedToVisualTree() && !again.IsFocused)
+        {
+            again.Focus(NavigationMethod.Unspecified);
+            if (again is TextBox box && had.Caret is { } caret)
+            {
+                var length = box.Text?.Length ?? 0;
+                box.SelectionStart = Math.Min(had.SelectionStart, length);
+                box.SelectionEnd = Math.Min(had.SelectionEnd, length);
+                box.CaretIndex = Math.Min(caret, length);
+            }
+        }
         if (_focusAfterAdd is { } pending)
         {
             _focusAfterAdd = null;
             FocusNewRow(pending.Table, pending.Column);
         }
+    }
+
+    /// <summary>The node whose control (or something inside it) has the keyboard focus, with a text box's caret and selection.</summary>
+    private (string Id, int? Caret, int SelectionStart, int SelectionEnd)? FocusedNode()
+    {
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is not Visual focused || !this.IsVisualAncestorOf(focused))
+        {
+            return null;
+        }
+
+        foreach (var (id, control) in _controls)
+        {
+            if (ReferenceEquals(control, focused) || control.IsVisualAncestorOf(focused))
+            {
+                return control is TextBox box ? (id, box.CaretIndex, box.SelectionStart, box.SelectionEnd) : (id, null, 0, 0);
+            }
+        }
+
+        return null;
     }
 
     private void Send(string id, string type, JsonNode? value = null) => _surface?.Send(new PanelEvent(id, type, value));

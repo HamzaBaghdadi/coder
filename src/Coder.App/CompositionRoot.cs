@@ -88,6 +88,7 @@ public static class CompositionRoot
         // Extension programs (Claude Code...): their commands now, the programs once the window can ask consent.
         var extensionHost = workbench.EnableExtensionHost();
         window.Opened += (_, _) => _ = extensionHost.StartAsync();
+        window.Opened += (_, _) => _ = workbench.Extensions.CheckForUpdatesAsync(); // quietly: newer versions get an Update button and a badge
 
         if (args.Count > 0)
         {

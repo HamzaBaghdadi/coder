@@ -11,13 +11,14 @@ function Run-Command([string]$text) {
   Post-Enter
 }
 
-# Average brightness (0-255) of a patch of the editor area, from a capture of the window.
+# Average brightness (0-255) of an empty patch of the editor area (its lower left, clear of the centered
+# welcome page and of the activity bars), from a capture of the window.
 function Editor-Brightness() {
   Shot 'theme-probe'
   $bmp = [System.Drawing.Bitmap]::FromFile((Join-Path $Shots 'theme-probe.png'))
   try {
     $sum = 0; $n = 0
-    foreach ($x in 900..940) { foreach ($y in 300..320) { $c = $bmp.GetPixel($x, $y); $sum += ($c.R + $c.G + $c.B) / 3; $n++ } }
+    foreach ($x in 430..470) { foreach ($y in 760..780) { $c = $bmp.GetPixel($x, $y); $sum += ($c.R + $c.G + $c.B) / 3; $n++ } }
     return $sum / $n
   } finally { $bmp.Dispose() }
 }

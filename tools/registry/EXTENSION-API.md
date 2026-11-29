@@ -31,6 +31,14 @@ In Coder's registry, entries with a program must be verified.
   `[{ "id": "claude-code.view", "title": "Claude Code", "location": "secondarySidebar", "command": "claude-code.open" }]`.
   A view shows a terminal the program opens in it (`terminal/create` with `view`). Showing the tab
   before that runs the view's `command`; so does pressing Enter after its shell exits.
+- `coder.languageServers` brings language servers that run with Node.js, without a program of its own:
+  `[{ "name", "languages": ["html"], "npm": ["pkg@1.2.3"], "script": "pkg/server.js", "args": [...],
+  "rootMarkers": ["angular.json"], "activation": { "files": ["angular.json"], "dependencies": ["@angular/core"] },
+  "settings": {...}, "initializationOptions": {...} }]`. Coder installs the npm packages (exact versions) into
+  `<extensions>/.servers/<id>-<version>` on first use, or uses the package's `server` folder when it has one,
+  and runs the script beside each file's main server (like Tailwind) in the projects whose root has one of
+  `activation.files` or lists one of `activation.dependencies` in package.json. In `args`, `${projectRoot}`
+  and `${serverHome}` (the folder holding its node_modules) are filled in. It needs the user's consent, like a program.
 - `contributes.commands` and `contributes.keybindings` are VS Code's. The commands show in the command
   palette from the moment the extension is installed. Running one starts the program if needed and
   sends it `commands/execute`.

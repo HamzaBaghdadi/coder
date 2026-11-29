@@ -252,6 +252,104 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
     }
 
     /// <summary>
+    /// Folds the staged changes into the last commit (VS Code's "Commit Staged (Amend)"). With no message
+    /// written, the commit keeps its message; with nothing staged, only the message changes. A commit that was
+    /// already pushed asks first: amending rewrites it, so the branch must then be force-pushed.
+    /// </summary>
+    public async Task AmendAsync()
+    {
+        if (_repository is not { } repository || _status is null)
+        {
+            return;
+        }
+
+        if (_status.Conflicts.Count > 0)
+        {
+            Message = "Resolve the merge conflicts and stage the files before committing.";
+            return;
+        }
+
+        if (await repository.LastCommitMessageAsync() is null)
+        {
+            Message = "There is no commit to amend yet.";
+            return;
+        }
+
+        if (_status.Staged.Count == 0 && string.IsNullOrWhiteSpace(CommitMessage))
+        {
+            Message = "Stage changes or write a new message to amend the last commit.";
+            return;
+        }
+
+        var pushed = _status.Upstream is not null && !_status.IsUpstreamGone && _status.Ahead == 0;
+        if (pushed && !await _dialogs.ConfirmAsync(
+                "The last commit was already pushed.",
+                "Amending rewrites it, so the branch will have to be force-pushed, and anyone who pulled it has to fix their copy. Amend it anyway?",
+                "Amend"))
+        {
+            return;
+        }
+
+        var message = CommitMessage;
+        if (await RunAsync(repo => repo.CommitAsync(message, amend: true)))
+        {
+            CommitMessage = string.Empty;
+        }
+    }
+
+    /// <summary>Creates a git repository in the open folder (<c>git init</c>) and shows its changes.</summary>
+    public async Task InitializeRepositoryAsync()
+    {
+        if (_repository is not null || _explorer.RootPath is not { } folder)
+        {
+            return;
+        }
+
+        try
+        {
+            await GitRepository.InitAsync(folder);
+        }
+        catch (GitException exception)
+        {
+            Message = exception.Message;
+            return;
+        }
+
+        OpenRepository(folder);
+    }
+
+    /// <summary>True when a folder is open but isn't in a repository, and git is installed: it can be initialized.</summary>
+    public bool CanInitialize => _repository is null && _explorer.RootPath is not null && GitRepository.IsGitInstalled;
+
+    /// <summary>
+    /// Images aren't compared as text: the new version opens in the image viewer (the file itself when it is the
+    /// working tree's; otherwise git's copy of it, saved to a temporary file).
+    /// </summary>
+    internal static async Task<bool> OpenImageAsync(GitRepository repository, GitChange change, string? revision, EditorGroupViewModel editors, Func<string, Task> openFile)
+    {
+        if (!ImageTabViewModel.IsImage(change.Path))
+        {
+            return false;
+        }
+
+        if (revision is null && change.Kind != GitChangeKind.Deleted && File.Exists(change.Path))
+        {
+            await openFile(change.Path);
+            return true;
+        }
+
+        var label = string.IsNullOrEmpty(revision) ? "index" : revision.Length > 12 ? revision[..12] : revision;
+        var copy = Path.Combine(Path.GetTempPath(), "coder-git", label, change.FileName);
+        if (await repository.SaveFileAsync(change.Path, revision ?? "HEAD", copy) || (revision is null && await repository.SaveFileAsync(change.Path, string.Empty, copy)))
+        {
+            await editors.OpenAsync(copy);
+            return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Shows what changed in a file, as VS Code does: a working tree change against the index (with
     /// unsaved edits included), a staged change against HEAD. Conflicts open the file itself.
     /// </summary>
@@ -272,6 +370,12 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         try
         {
             var staged = row.Group == SourceControlGroup.Staged;
+            // A staged image shows the index's copy; a deleted one, the last committed copy; others, the file.
+            if (await OpenImageAsync(repository, change, staged ? string.Empty : change.Kind == GitChangeKind.Deleted ? "HEAD" : null, _editors, _openFile))
+            {
+                return;
+            }
+
             var original = change.Kind is GitChangeKind.Untracked or GitChangeKind.Added
                 ? string.Empty
                 : await repository.ShowFileAsync(change.OriginalPath ?? change.Path, staged ? "HEAD" : string.Empty) ?? string.Empty;

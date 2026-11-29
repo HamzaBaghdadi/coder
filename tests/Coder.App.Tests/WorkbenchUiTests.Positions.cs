@@ -22,7 +22,7 @@ public sealed partial class WorkbenchUiTests
         Dispatcher.UIThread.RunJobs();
         var sideBar = window.GetVisualDescendants().OfType<SideBar>().Single();
         var secondary = window.GetVisualDescendants().OfType<SecondarySideBar>().Single();
-        var activityBar = window.GetVisualDescendants().OfType<ActivityBar>().Single();
+        var activityBar = window.GetVisualDescendants().OfType<ActivityBar>().Single(b => !b.IsSecondary);
         double X(Visual v) => v.TranslatePoint(default, window)!.Value.X;
 
         Assert.True(X(activityBar) < X(sideBar) && X(sideBar) < X(secondary));

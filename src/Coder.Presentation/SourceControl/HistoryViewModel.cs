@@ -195,6 +195,13 @@ public sealed class HistoryViewModel : ObservableObject
             return;
         }
 
+        // An image shows as it was in that commit (deleted there: as it was just before).
+        var revision = change.Kind == GitChangeKind.Deleted ? commit.Parent ?? commit.Hash : commit.Hash;
+        if (await SourceControlViewModel.OpenImageAsync(repository, change, revision, _editors, _editors.OpenAsync))
+        {
+            return;
+        }
+
         var original = commit.Parent is { } parent && change.Kind != GitChangeKind.Added
             ? await repository.ShowFileAsync(change.OriginalPath ?? change.Path, parent) ?? string.Empty
             : string.Empty;

@@ -346,6 +346,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
                 Views = views,
                 Agents = agents,
                 Panels = panels,
+                LanguageServers = LanguageServers(root),
                 Source = TextFile(directory, SourceFile),
                 PackageSha256 = TextFile(directory, Sha256File),
             };
@@ -358,6 +359,54 @@ public sealed class ExtensionStore(string folder, HttpClient http)
 
     private static string? String(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    /// <summary>
+    /// <c>coder.languageServers</c>: <c>[{ name, languages, npm: ["pkg@1.2.3"], script, args, rootMarkers,
+    /// activation: { files, dependencies }, settings, initializationOptions }]</c>; entries missing a name,
+    /// languages, packages or script are skipped.
+    /// </summary>
+    private static List<ExtensionLanguageServer> LanguageServers(JsonElement root)
+    {
+        if (!root.TryGetProperty("coder", out var coder) || coder.ValueKind != JsonValueKind.Object
+            || !coder.TryGetProperty("languageServers", out var list) || list.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        static List<string> Strings(JsonElement element, string name) =>
+            element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Array
+                ? [.. value.EnumerateArray().Where(v => v.ValueKind == JsonValueKind.String).Select(v => v.GetString()!).Where(v => v.Length > 0)]
+                : [];
+
+        static string? Json(JsonElement element, string name) =>
+            element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object ? value.GetRawText() : null;
+
+        var servers = new List<ExtensionLanguageServer>();
+        foreach (var entry in list.EnumerateArray())
+        {
+            var activation = entry.ValueKind == JsonValueKind.Object && entry.TryGetProperty("activation", out var a) ? a : default;
+            var server = new ExtensionLanguageServer(
+                String(entry, "name") ?? string.Empty,
+                Strings(entry, "languages"),
+                Strings(entry, "npm"),
+                String(entry, "script") ?? string.Empty,
+                Strings(entry, "args"),
+                Strings(entry, "rootMarkers"),
+                Strings(activation, "files"),
+                Strings(activation, "dependencies"))
+            {
+                Settings = entry.ValueKind == JsonValueKind.Object ? Json(entry, "settings") : null,
+                InitializationOptions = entry.ValueKind == JsonValueKind.Object ? Json(entry, "initializationOptions") : null,
+            };
+            if (server.Name.Length > 0 && server.Languages.Count > 0 && server.Packages.Count > 0 && server.Script.Length > 0
+                && !server.Script.Contains("..", StringComparison.Ordinal) && !Path.IsPathRooted(server.Script))
+            {
+                servers.Add(server);
+            }
+        }
+
+        return servers;
+    }
 
     private static string? TextFile(string directory, string name) =>
         File.Exists(Path.Combine(directory, name)) && File.ReadAllText(Path.Combine(directory, name)).Trim() is { Length: > 0 } text ? text : null;
@@ -414,7 +463,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
             }))));
 
     /// <summary>Compares "1.10.0" and "1.9.2" as versions (pre-release suffixes ignored).</summary>
-    internal static int CompareVersions(string a, string b) =>
+    public static int CompareVersions(string a, string b) =>
         Version.TryParse(a.Split('-')[0], out var x) && Version.TryParse(b.Split('-')[0], out var y) ? x.CompareTo(y) : string.CompareOrdinal(a, b);
 
     private static void TryDelete(string path)

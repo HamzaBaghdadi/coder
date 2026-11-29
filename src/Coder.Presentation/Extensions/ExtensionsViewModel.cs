@@ -57,6 +57,9 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
         return null;
     }
 
+    /// <summary>An installed extension's icon file (for the icons of the views it adds), or null.</summary>
+    public string? IconPathOf(string extensionId) => _store.Find(extensionId)?.IconPath;
+
     /// <summary>Installed extensions matching the search.</summary>
     public ObservableCollection<ExtensionItemViewModel> Installed { get; } = [];
 
@@ -103,7 +106,7 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
         }
 
         _loaded = true;
-        return SearchAsync(delay: false);
+        return Task.WhenAll(SearchAsync(delay: false), CheckForUpdatesAsync());
     }
 
     public Task SearchAsync() => SearchAsync(delay: false);
@@ -153,7 +156,7 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
             }
 
             Message = errors.Count > 0 ? string.Join(" ", errors)
-                : Results.Count == 0 && Installed.Count == 0 ? (_query.Length > 0 ? $"No themes match \"{_query}\"." : "Nothing to show yet.")
+                : Results.Count == 0 && Installed.Count == 0 ? (_query.Length > 0 ? $"No extensions match \"{_query}\"." : "Nothing to show yet.")
                 : string.Empty;
         }
         catch (OperationCanceledException)
@@ -242,7 +245,102 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
         Installed.Clear();
         foreach (var extension in _store.Installed().Where(e => Matches(e, _query)))
         {
-            Installed.Add(new ExtensionItemViewModel(this, null, extension));
+            // An installed row carries the newer listing when there is one: its Update button installs that.
+            var update = _updates.GetValueOrDefault(extension.Id) is { } newer && ExtensionStore.CompareVersions(newer.Version, extension.Version) > 0 ? newer : null;
+            Installed.Add(new ExtensionItemViewModel(this, update, extension));
+        }
+
+        UpdateCount = _store.Installed().Count(e => _updates.GetValueOrDefault(e.Id) is { } newer && ExtensionStore.CompareVersions(newer.Version, e.Version) > 0);
+    }
+
+    // Updates -----------------------------------------------------------------------------------
+
+    private readonly Dictionary<string, ExtensionListing> _updates = new(StringComparer.OrdinalIgnoreCase);
+    private int _updateCount;
+    private bool _checking;
+
+    /// <summary>Installed extensions with a newer version in their marketplace (the Extensions icon's badge).</summary>
+    public int UpdateCount
+    {
+        get => _updateCount;
+        private set => SetProperty(ref _updateCount, value);
+    }
+
+    /// <summary>
+    /// Asks each installed extension's marketplace (the source it came from) for its latest version; newer ones
+    /// get an Update button. Quietly does nothing for a marketplace that can't be reached.
+    /// </summary>
+    public async Task CheckForUpdatesAsync(CancellationToken cancellationToken = default)
+    {
+        if (_checking || _sources.Count == 0)
+        {
+            return;
+        }
+
+        _checking = true;
+        try
+        {
+            foreach (var extension in _store.Installed())
+            {
+                var sources = _sources.Where(s => extension.Source is null || s.Name == extension.Source);
+                foreach (var source in sources)
+                {
+                    try
+                    {
+                        if (await source.FindAsync(extension.Id, cancellationToken) is { } latest)
+                        {
+                            if (ExtensionStore.CompareVersions(latest.Version, extension.Version) > 0)
+                            {
+                                _updates[extension.Id] = latest;
+                            }
+                            else
+                            {
+                                _updates.Remove(extension.Id);
+                            }
+
+                            break;
+                        }
+                    }
+                    catch (ExtensionException)
+                    {
+                        // offline, or that marketplace is down: try again next time
+                    }
+                }
+            }
+        }
+        finally
+        {
+            _checking = false;
+        }
+
+        RefreshInstalled();
+    }
+
+    /// <summary>Installs the newer version over the installed one (its program is stopped first, then started again).</summary>
+    internal async Task UpdateAsync(ExtensionItemViewModel item)
+    {
+        if (item is not { Installed: { } installed, Listing: { } listing } || item.IsBusy)
+        {
+            return;
+        }
+
+        item.IsBusy = true;
+        item.Status = "Updating…";
+        try
+        {
+            await _store.InstallAsync(listing);
+            _updates.Remove(installed.Id);
+            Message = string.Empty;
+            RefreshInstalled();
+        }
+        catch (ExtensionException exception)
+        {
+            item.Status = string.Empty;
+            Message = exception.Message;
+        }
+        finally
+        {
+            item.IsBusy = false;
         }
     }
 
@@ -318,7 +416,17 @@ public sealed class ExtensionItemViewModel : ObservableObject
         Uninstall = new RelayCommand(() => _ = _owner.UninstallAsync(this));
         SetTheme = new RelayCommand(() => _ = _owner.SetThemeAsync(this));
         ShowDetails = new RelayCommand(() => _owner.ShowDetails(this));
+        Update = new RelayCommand(() => _ = _owner.UpdateAsync(this));
     }
+
+    /// <summary>Installed, with a newer version in its marketplace (<see cref="Listing"/>).</summary>
+    public bool HasUpdate => Installed is { } installed && Listing is { } listing && ExtensionStore.CompareVersions(listing.Version, installed.Version) > 0;
+
+    /// <summary>The version an update installs.</summary>
+    public string? UpdateVersion => HasUpdate ? Listing!.Version : null;
+
+    /// <summary>Installs <see cref="UpdateVersion"/> over the installed version.</summary>
+    public System.Windows.Input.ICommand Update { get; }
 
     /// <summary>Opens the extension's page (details and README) in the editor area.</summary>
     public System.Windows.Input.ICommand ShowDetails { get; }
@@ -345,7 +453,7 @@ public sealed class ExtensionItemViewModel : ObservableObject
 
     /// <summary>"dracula-theme · 474K installs · Open VSX", "dracula-theme · 2 themes" or "coder · snippets for csharp, razor".</summary>
     public string Details => Installed is { } installed
-        ? $"{installed.Publisher} · {Contents(installed)}"
+        ? $"{installed.Publisher} · {Contents(installed)}{(HasUpdate ? $" · v{Listing!.Version} available" : string.Empty)}"
         : $"{Listing!.Publisher}{(Listing.Verified ? " ✓" : string.Empty)} · {Count(Listing.DownloadCount)} installs · {Listing.Source}{(Listing.RunsProgram ? " · runs a program" : string.Empty)}";
 
     private static string Contents(InstalledExtension installed)

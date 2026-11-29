@@ -206,6 +206,39 @@ public sealed class ProgramExtensionTests : IDisposable
     }
 
     [Fact]
+    public void Language_servers_are_read_from_the_manifest_and_unsafe_ones_skipped()
+    {
+        var store = new ExtensionStore(Path.Combine(_root, "installed"), _http);
+        var package = Package("1.0.0", """
+            , "coder": { "languageServers": [
+              { "name": "NG", "languages": ["html", "typescript"], "npm": ["@angular/language-server@21.2.26"],
+                "script": "@angular/language-server/index.js", "args": ["--stdio", "--ts", "${projectRoot}"],
+                "rootMarkers": ["angular.json"], "activation": { "files": ["angular.json"], "dependencies": ["@angular/core"] },
+                "settings": { "angular": { "log": "off" } } },
+              { "name": "Escapes", "languages": ["html"], "npm": ["x@1.0.0"], "script": "../../evil.js" },
+              { "name": "No packages", "languages": ["html"], "npm": [], "script": "x/index.js" } ] }
+            """);
+
+        var server = Assert.Single(store.Install(package, Listing(package)).LanguageServers);
+
+        Assert.Equal(("NG", "@angular/language-server/index.js"), (server.Name, server.Script));
+        Assert.Equal(["html", "typescript"], server.Languages);
+        Assert.Equal(["@angular/language-server@21.2.26"], server.Packages);
+        Assert.Equal(["--stdio", "--ts", "${projectRoot}"], server.Arguments);
+        Assert.Contains("\"log\"", server.Settings, StringComparison.Ordinal);
+
+        var angular = Directory.CreateDirectory(Path.Combine(_root, "ng-app")).FullName;
+        var byPackage = Directory.CreateDirectory(Path.Combine(_root, "ng-lib")).FullName;
+        var plain = Directory.CreateDirectory(Path.Combine(_root, "plain")).FullName;
+        File.WriteAllText(Path.Combine(angular, "angular.json"), "{}");
+        File.WriteAllText(Path.Combine(byPackage, "package.json"), """{ "dependencies": { "@angular/core": "^22.0.0" } }""");
+        File.WriteAllText(Path.Combine(plain, "package.json"), """{ "dependencies": { "react": "^19.0.0" } }""");
+        Assert.True(server.IsUsedBy(angular));
+        Assert.True(server.IsUsedBy(byPackage));
+        Assert.False(server.IsUsedBy(plain));
+    }
+
+    [Fact]
     public void The_platform_has_a_runtime_id() =>
         Assert.Matches("^(win|linux|osx)-(x64|arm64|x86)$", Platform.RuntimeId);
 }

@@ -167,6 +167,88 @@ public sealed class ExtensionHost : IAsyncDisposable
                 await StartProgramAsync(extension);
             }
         }
+
+        await RefreshLanguageServersAsync(installed.Values);
+    }
+
+    // Language servers -----------------------------------------------------------------------------
+
+    private Dictionary<string, (LanguageServerDefinition Server, Func<string, bool> UsedBy)> _languageServers = [];
+
+    /// <summary>Servers allowed extensions bring (<c>coder.languageServers</c>), for <c>LanguageServices</c>.</summary>
+    public IReadOnlyList<(LanguageServerDefinition Server, Func<string, bool> UsedBy)> LanguageServers => _languageServers.Values.ToList();
+
+    /// <summary>Raised when <see cref="LanguageServers"/> changed; true when some went away (uninstalled, refused).</summary>
+    public event EventHandler<bool>? LanguageServersChanged;
+
+    /// <summary>Where extensions' servers are installed: <c>&lt;extensions&gt;/.servers/&lt;id&gt;-&lt;version&gt;</c> (a dot folder, never read as an extension).</summary>
+    private string ServersFolder => Path.Combine(_store.Folder, ".servers");
+
+    /// <summary>
+    /// A language server runs code, like a program: it is offered only for extensions the user allowed. Each
+    /// keeps its npm packages in its own folder (or ships them in its package's <c>server</c> folder).
+    /// </summary>
+    private async Task RefreshLanguageServersAsync(IEnumerable<InstalledExtension> installed)
+    {
+        var next = new Dictionary<string, (LanguageServerDefinition, Func<string, bool>)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var extension in installed.Where(e => e.LanguageServers.Count > 0).ToList())
+        {
+            if (!await IsAllowedAsync(extension, askAgain: false))
+            {
+                continue;
+            }
+
+            var home = new ManagedServers([Path.Combine(extension.Folder, "server")], Path.Combine(ServersFolder, $"{extension.Id}-{extension.Version}"));
+            foreach (var server in extension.LanguageServers)
+            {
+                var key = $"{extension.Folder}|{server.Name}";
+                next[key] = _languageServers.TryGetValue(key, out var known) ? known : (new LanguageServerDefinition(
+                    server.Name,
+                    server.Languages,
+                    $"coder-extension:{extension.Id}/{server.Name}", // never looked up on PATH: Home is set
+                    server.Arguments,
+                    server.RootMarkers,
+                    $"{extension.DisplayName} installs it with npm; install Node.js (https://nodejs.org) if npm is missing.")
+                {
+                    Tool = new NpmTool(server.Name, server.Packages, server.Script),
+                    Home = home,
+                    Settings = server.Settings,
+                    InitializationOptions = server.InitializationOptions,
+                }, server.IsUsedBy);
+            }
+        }
+
+        var removed = _languageServers.Keys.Any(key => !next.ContainsKey(key));
+        var added = next.Keys.Any(key => !_languageServers.ContainsKey(key));
+        _languageServers = next;
+        if (removed || added)
+        {
+            LanguageServersChanged?.Invoke(this, removed);
+        }
+
+        RemoveOldServerFolders(installed);
+    }
+
+    /// <summary>Deletes the servers of uninstalled (or updated) extensions; one still running is left for next time.</summary>
+    private void RemoveOldServerFolders(IEnumerable<InstalledExtension> installed)
+    {
+        if (!Directory.Exists(ServersFolder))
+        {
+            return;
+        }
+
+        var current = installed.Select(e => $"{e.Id}-{e.Version}").ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in Directory.EnumerateDirectories(ServersFolder).Where(f => !current.Contains(Path.GetFileName(f))).ToList())
+        {
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // in use by a server that hasn't stopped yet
+            }
+        }
     }
 
     // Commands ----------------------------------------------------------------------------------

@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using Coder.App.Mvvm;
 using Coder.App.Theme;
@@ -155,6 +156,25 @@ public sealed class MainWindow : Window
                     break;
                 case "side":
                     grid.Children.Add(activityBar.Column(right ? 6 : 0));
+                    break;
+            }
+
+            // The secondary side bar's activity bar, placed the same way on its own side: on the outer edge (with
+            // the panels' gap between it and its side bar), or across the top or bottom inside the side bar.
+            var secondaryBar = secondary.Bar;
+            (secondaryBar.Parent as Panel)?.Children.Remove(secondaryBar);
+            secondaryBar.Place(horizontal: location is "top" or "bottom", onRight: !right, atBottom: location == "bottom");
+            secondaryBar.Margin = default;
+            secondaryBar.Background = location == "side" ? Palette.Chrome : Brushes.Transparent;
+            switch (location)
+            {
+                case "top" or "bottom":
+                    secondary.HostBar(atBottom: location == "bottom");
+                    break;
+                case "side":
+                    secondaryBar.Margin = right ? new Thickness(0, 0, Spacing.PanelGap, 0) : new Thickness(Spacing.PanelGap, 0, 0, 0);
+                    grid.Children.Add(secondaryBar.Column(right ? 0 : 6));
+                    grid.Margin = new Thickness(0, 0, 0, Spacing.PanelGap); // the bar is the outer edge now
                     break;
             }
         }

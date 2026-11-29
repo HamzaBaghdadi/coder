@@ -26,6 +26,12 @@ public sealed record LanguageServerDefinition(
     /// it itself when it is missing. <see cref="Command"/> on PATH is used when there is no such copy.
     /// </summary>
     public NpmTool? Tool { get; init; }
+
+    /// <summary>
+    /// Where <see cref="Tool"/> is installed when it isn't Coder's own: an extension's server lives in its own
+    /// folder, so two extensions never share (or break) each other's packages. It never falls back to PATH.
+    /// </summary>
+    public ManagedServers? Home { get; init; }
 }
 
 /// <summary>Well-known language servers. Each is used when its command is installed.</summary>

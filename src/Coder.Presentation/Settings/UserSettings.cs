@@ -73,6 +73,12 @@ public sealed record UserSettings
     /// <summary>Where the activity bar sits: "side" (beside the side bar), "top", "bottom" (of the side bar) or "hidden".</summary>
     public string ActivityBarLocation { get; set; } = "side";
 
+    /// <summary>The activity bar's items in the order the user dragged them into (ids); empty is the default order.</summary>
+    public IReadOnlyList<string> ActivityBarOrder { get; set; } = [];
+
+    /// <summary>The same for the secondary side bar's activity bar (Coder Agent, extension views).</summary>
+    public IReadOnlyList<string> SecondaryActivityBarOrder { get; set; } = [];
+
     /// <summary>GPU rendering (smoother) or software rendering (about half the memory). Applies on restart.</summary>
     public bool GpuAcceleration { get; set; } = true;
 

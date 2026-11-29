@@ -36,11 +36,16 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
     private int _warningCount;
     private Task? _disposal;
 
+    private readonly Func<IReadOnlyList<(LanguageServerDefinition Server, Func<string, bool> UsedBy)>> _extensionServers;
+
     /// <param name="customServers">Servers from settings; they take precedence over the built-in ones.</param>
+    /// <param name="extensionServers">Servers installed extensions bring (Angular), run beside a file's main server like Tailwind.</param>
     public LanguageServices(ILanguageServerLauncher? launcher, EditorGroupViewModel editors, Func<string?> workspaceFolder,
-        Func<IReadOnlyList<LanguageServerDefinition>>? customServers = null)
+        Func<IReadOnlyList<LanguageServerDefinition>>? customServers = null,
+        Func<IReadOnlyList<(LanguageServerDefinition Server, Func<string, bool> UsedBy)>>? extensionServers = null)
     {
         _customServers = customServers ?? (() => []);
+        _extensionServers = extensionServers ?? (() => []);
         _launcher = launcher;
         _editors = editors;
         _workspaceFolder = workspaceFolder;
@@ -312,6 +317,25 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Servers became available (an extension that brings one was installed or allowed): open files get them now.
+    /// Servers that went away (uninstalled) are dropped by restarting, so nothing runs from a deleted folder.
+    /// </summary>
+    public Task ServersChangedAsync(bool removed)
+    {
+        if (removed)
+        {
+            return RestartAsync();
+        }
+
+        foreach (var tab in _editors.Tabs.OfType<EditorTabViewModel>().ToList())
+        {
+            Track(tab);
+        }
+
+        return Task.CompletedTask;
+    }
+
     /// <summary>The servers started so far, with their state ("tailwindcss-language-server: running").</summary>
     public IReadOnlyList<string> ServerStates => _sessions.Select(s => $"{s.Name}: {s.State.ToString().ToLowerInvariant()}").ToList();
 
@@ -369,8 +393,8 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
             OnPropertyChanged(nameof(StatusText));
         }
 
-        // Servers beside it (Tailwind), for projects that use them.
-        foreach (var (companion, usedBy) in LanguageServerCatalog.Companions.Where(c => c.Server.LanguageIds.Contains(tab.Language.Id)))
+        // Servers beside it (Tailwind, extensions' such as Angular), for projects that use them.
+        foreach (var (companion, usedBy) in LanguageServerCatalog.Companions.Concat(_extensionServers()).Where(c => c.Server.LanguageIds.Contains(tab.Language.Id)))
         {
             var attached = _companions.TryGetValue(tab, out var list) ? list : _companions[tab] = [];
             if (attached.Any(d => d.Session.Server == companion) || !usedBy(LanguageServerCatalog.FindRoot(companion, path, _workspaceFolder())))

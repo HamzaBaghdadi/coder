@@ -95,7 +95,7 @@ public sealed partial class WorkbenchUiTests
 
         workbench.ActivityBarLocation = "bottom";
         Dispatcher.UIThread.RunJobs();
-        var bar = window.GetVisualDescendants().OfType<ActivityBar>().Single();
+        var bar = window.GetVisualDescendants().OfType<ActivityBar>().Single(b => !b.IsSecondary);
         Assert.Equal(32, bar.Bounds.Height, 1);
         Save(window, "activity-bar-bottom-slim");
     }

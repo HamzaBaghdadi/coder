@@ -34,7 +34,7 @@ public sealed class ExtensionsView : DockPanel
             Height = 28,
             MinHeight = 28,
             Padding = new Thickness(Spacing.S, Spacing.XS),
-            PlaceholderText = "Search themes in the marketplace",
+            PlaceholderText = "Search extensions in the marketplace",
             VerticalContentAlignment = VerticalAlignment.Center,
             Margin = new Thickness(Spacing.M, 0, Spacing.M, Spacing.S),
         }.Bind(TextBox.TextProperty, extensions, x => x.Query, Avalonia.Data.BindingMode.TwoWay);
@@ -73,7 +73,7 @@ public sealed class ExtensionsView : DockPanel
                 List(extensions.Results),
                 new TextBlock
                 {
-                    Text = "Extensions add color themes for now. Coder runs nothing from them: they are data only.",
+                    Text = "Extensions add themes, snippets and tools. Themes and snippets are data; an extension with a program runs only after you allow it.",
                     Foreground = Palette.TextMuted,
                     FontSize = Typography.CaptionSize,
                     TextWrapping = TextWrapping.Wrap,
@@ -166,15 +166,26 @@ public sealed class ExtensionsView : DockPanel
         };
         var details = new TextBlock { Text = item.Details, Foreground = Palette.TextSecondary, FontSize = Typography.CaptionSize, TextTrimming = TextTrimming.CharacterEllipsis };
 
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.XS, Margin = new Thickness(0, Spacing.XS, 0, 0) };
+        var actions = new WrapPanel { Orientation = Orientation.Horizontal, ItemSpacing = Spacing.XS, LineSpacing = Spacing.XS, Margin = new Thickness(0, Spacing.XS, 0, 0) }; // buttons wrap in a narrow side bar
         if (item.IsInstalled)
         {
+            if (item.HasUpdate)
+            {
+                actions.Children.Add(Action($"Update to v{item.UpdateVersion}", $"Update {item.DisplayName}", item.Update, primary: true)
+                    .Bind(IsEnabledProperty, item, x => x.IsBusy, busy => !busy));
+            }
+
             if (item.HasThemes)
             {
-                actions.Children.Add(Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: true));
+                actions.Children.Add(Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: !item.HasUpdate));
             }
 
             actions.Children.Add(Action("Uninstall", $"Uninstall {item.DisplayName}", item.Uninstall, primary: false));
+            if (item.HasUpdate)
+            {
+                actions.Children.Add(new TextBlock { Foreground = Palette.TextSecondary, FontSize = Typography.SmallSize, VerticalAlignment = VerticalAlignment.Center }
+                    .Bind(TextBlock.TextProperty, item, x => x.Status));
+            }
         }
         else
         {

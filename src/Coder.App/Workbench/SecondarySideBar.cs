@@ -16,31 +16,24 @@ namespace Coder.App.Workbench;
 /// <summary>
 /// The side bar on the other side of the editors from the primary one. It holds Coder Agent, the chat (a
 /// workbench without the agent, in tests, gets a calm placeholder instead), and the views extensions add
-/// (Claude Code), each a tab in a row above them once there is more than one.
+/// (Claude Code); its activity bar (<see cref="Bar"/>) switches between them.
 /// </summary>
 public sealed class SecondarySideBar : Border
 {
     private readonly WorkbenchViewModel _workbench;
     private readonly Border _agentHost = new();
     private readonly Panel _content = new();
-    private readonly StackPanel _tabs = new() { Orientation = Orientation.Horizontal, Spacing = Spacing.XXS, Margin = new Thickness(Spacing.S, 0) };
-    private readonly Border _tabRow;
+    private readonly DockPanel _layout = new();
     private readonly Dictionary<string, ExtensionTerminalView> _views = [];
 
     public SecondarySideBar(WorkbenchViewModel workbench)
     {
         _workbench = workbench;
         Classes.Add("panel"); // an inset, rounded panel on the shell, like the editors
-        _tabRow = new Border
-        {
-            Height = 34,
-            BorderBrush = Palette.Border,
-            BorderThickness = new Thickness(0, 0, 0, 1),
-            Child = _tabs,
-            IsVisible = false,
-        };
+        Bar = ActivityBar.Secondary(workbench);
         _content.Children.Add(_agentHost);
-        Child = new DockPanel { Children = { _tabRow.Dock(Dock.Top), _content } };
+        _layout.Children.Add(_content);
+        Child = _layout;
 
         ShowAgent();
         workbench.PropertyChanged += (_, e) =>
@@ -80,7 +73,7 @@ public sealed class SecondarySideBar : Border
             _content.Children.Add(control);
         }
 
-        RebuildTabs();
+
         Select();
     }
 
@@ -98,51 +91,21 @@ public sealed class SecondarySideBar : Border
             }
         }
 
-        RebuildTabs();
+
     }
 
-    private void RebuildTabs()
-    {
-        _tabRow.IsVisible = _workbench.SecondaryViews.Count > 0;
-        _tabs.Children.Clear();
-        if (!_tabRow.IsVisible)
-        {
-            return;
-        }
+    /// <summary>
+    /// The secondary activity bar (Coder Agent and extension views, as icons). The main window places it like the
+    /// primary one: on the window's outer edge, or across the top or bottom of this side bar (<see cref="HostBar"/>).
+    /// </summary>
+    public ActivityBar Bar { get; }
 
-        _tabs.Children.Add(Tab("Coder Agent", null));
-        foreach (var view in _workbench.SecondaryViews)
-        {
-            _tabs.Children.Add(Tab(view.Title, view.Id));
-        }
-    }
-
-    private FlatButton Tab(string title, string? id)
+    /// <summary>Docks <see cref="Bar"/> across this side bar's top or bottom (it is removed from wherever it was).</summary>
+    public void HostBar(bool atBottom)
     {
-        var selected = _workbench.ActiveSecondaryView == id;
-        var tab = new FlatButton
-        {
-            Padding = new Thickness(Spacing.M, 0),
-            VerticalAlignment = VerticalAlignment.Stretch,
-            Radius = 0,
-            Command = new RelayCommand(() => _workbench.ShowSecondaryView(id)),
-            Content = new Border
-            {
-                BorderBrush = selected ? Palette.Accent : Brushes.Transparent,
-                BorderThickness = new Thickness(0, 0, 0, 2),
-                Child = new TextBlock
-                {
-                    Text = title,
-                    FontSize = Typography.SmallSize,
-                    FontWeight = selected ? Typography.Strong : FontWeight.Normal,
-                    Foreground = selected ? Palette.TextPrimary : Palette.TextSecondary,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(0, 8, 0, 6),
-                },
-            },
-        };
-        AutomationProperties.SetName(tab, title);
-        return tab;
+        (Bar.Parent as Panel)?.Children.Remove(Bar);
+        DockPanel.SetDock(Bar, atBottom ? Dock.Bottom : Dock.Top);
+        _layout.Children.Insert(0, Bar);
     }
 
     private void ShowAgent()
