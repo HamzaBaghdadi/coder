@@ -1277,13 +1277,24 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         }
     }
 
-    /// <summary>"Git: Stash…": an optional message, then Enter stashes every change (untracked files too).</summary>
-    public void ShowStashPrompt() =>
+    /// <summary>
+    /// "Git: Stash…" and its variants: an optional message, then Enter stashes the tracked changes, those and the
+    /// untracked files, or only the staged changes.
+    /// </summary>
+    public void ShowStashPrompt(GitStashMode mode = GitStashMode.Tracked)
+    {
+        var (what, hint) = mode switch
+        {
+            GitStashMode.IncludeUntracked => ("Stash all changes", "Untracked files are included"),
+            GitStashMode.Staged => ("Stash staged changes", "Only what is staged; the rest stays"),
+            _ => ("Stash changes", "Changes to tracked files; untracked files stay"),
+        };
         Palette.Pick(new PickProvider("Stash message (optional), then Enter", query =>
         [
-            new PaletteItem(query.Trim().Length == 0 ? "Stash all changes" : $"Stash all changes as \"{query.Trim()}\"", "Untracked files are included", null,
-                () => SourceControl.StashAsync(query.Trim())),
+            new PaletteItem(query.Trim().Length == 0 ? what : $"{what} as \"{query.Trim()}\"", hint, null,
+                () => SourceControl.StashAsync(query.Trim(), mode)),
         ]));
+    }
 
     /// <summary>Lists the stashes to apply, pop or drop one.</summary>
     public async Task ShowStashPickerAsync(StashAction action)
@@ -1299,12 +1310,14 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         {
             StashAction.Apply => SourceControl.ApplyStashAsync(stash, drop: false),
             StashAction.Pop => SourceControl.ApplyStashAsync(stash, drop: true),
+            StashAction.View => ViewStashAsync(stash),
             _ => DropStashAsync(stash),
         })).ToList();
         Palette.Pick(PickProvider.FromList(action switch
         {
             StashAction.Apply => "Pick a stash to apply (it is kept)",
             StashAction.Pop => "Pick a stash to pop (applied, then removed)",
+            StashAction.View => "Pick a stash to view",
             _ => "Pick a stash to drop",
         }, items));
     }
@@ -1352,7 +1365,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         }
     }
 
-    private async Task PopLatestStashAsync()
+    /// <summary>Applies (or pops) the newest stash.</summary>
+    private async Task ApplyLatestStashAsync(bool drop)
     {
         var stashes = await SourceControl.ListStashesAsync();
         if (stashes.Count == 0)
@@ -1361,7 +1375,42 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             return;
         }
 
-        await SourceControl.ApplyStashAsync(stashes[0], drop: true);
+        await SourceControl.ApplyStashAsync(stashes[0], drop);
+    }
+
+    /// <summary>"Git: Drop All Stashes…": asks first, since the stashed changes are gone for good.</summary>
+    private async Task DropAllStashesAsync()
+    {
+        var stashes = await SourceControl.ListStashesAsync();
+        if (stashes.Count == 0)
+        {
+            StatusBar.Message = "There are no stashes.";
+            return;
+        }
+
+        var count = stashes.Count == 1 ? "the stash" : $"all {stashes.Count} stashes";
+        if (await _dialogs.ConfirmAsync($"Drop {count}?", "The stashed changes are deleted. This cannot be undone.", "Drop All"))
+        {
+            await SourceControl.DropAllStashesAsync();
+        }
+    }
+
+    /// <summary>"Git: View Stash…": pick a stash, then one of its files to see the stashed change as a diff.</summary>
+    private async Task ViewStashAsync(Coder.Core.Git.GitStash stash)
+    {
+        var files = await SourceControl.StashFilesAsync(stash);
+        if (files.Count == 0)
+        {
+            StatusBar.Message = $"{stash.Reference} has no file changes.";
+            return;
+        }
+
+        var items = files.Select(file => new PaletteItem(
+            file.Change.FileName,
+            $"{file.Change.RelativePath} · {(file.BaseRevision is null ? "untracked" : file.Change.Kind.ToString().ToLowerInvariant())}",
+            null,
+            () => SourceControl.OpenStashFileAsync(stash, file))).ToList();
+        Palette.Pick(PickProvider.FromList($"{stash.Description}: pick a file to see its change", items));
     }
 
     /// <summary>
@@ -1610,11 +1659,16 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.GitPush, "Git", "Push", null, SourceControl.PushAsync);
         Register(CommandIds.GitFetch, "Git", "Fetch", null, SourceControl.FetchAsync);
         Register(CommandIds.GitSync, "Git", "Sync", null, SourceControl.SyncAsync);
-        Register(CommandIds.GitStash, "Git", "Stash…", null, ShowStashPrompt);
-        Register(CommandIds.GitPopLatestStash, "Git", "Pop Latest Stash", null, PopLatestStashAsync);
+        Register(CommandIds.GitStash, "Git", "Stash…", null, () => ShowStashPrompt(GitStashMode.Tracked));
+        Register(CommandIds.GitStashIncludeUntracked, "Git", "Stash (Include Untracked)…", null, () => ShowStashPrompt(GitStashMode.IncludeUntracked));
+        Register(CommandIds.GitStashStaged, "Git", "Stash Staged…", null, () => ShowStashPrompt(GitStashMode.Staged));
+        Register(CommandIds.GitApplyLatestStash, "Git", "Apply Latest Stash", null, () => ApplyLatestStashAsync(drop: false));
+        Register(CommandIds.GitPopLatestStash, "Git", "Pop Latest Stash", null, () => ApplyLatestStashAsync(drop: true));
         Register(CommandIds.GitApplyStash, "Git", "Apply Stash…", null, () => ShowStashPickerAsync(StashAction.Apply));
         Register(CommandIds.GitPopStash, "Git", "Pop Stash…", null, () => ShowStashPickerAsync(StashAction.Pop));
         Register(CommandIds.GitDropStash, "Git", "Drop Stash…", null, () => ShowStashPickerAsync(StashAction.Drop));
+        Register(CommandIds.GitDropAllStashes, "Git", "Drop All Stashes…", null, DropAllStashesAsync);
+        Register(CommandIds.GitViewStash, "Git", "View Stash…", null, () => ShowStashPickerAsync(StashAction.View));
         Register(CommandIds.MergeAcceptAllCurrent, "Merge Conflict", "Accept All Current", null, () => AcceptAllConflicts(ConflictResolution.Current));
         Register(CommandIds.MergeAcceptAllIncoming, "Merge Conflict", "Accept All Incoming", null, () => AcceptAllConflicts(ConflictResolution.Incoming));
         Register(CommandIds.MergeAcceptAllBoth, "Merge Conflict", "Accept All Both", null, () => AcceptAllConflicts(ConflictResolution.Both));
@@ -1740,4 +1794,5 @@ public enum StashAction
     Apply,
     Pop,
     Drop,
+    View,
 }

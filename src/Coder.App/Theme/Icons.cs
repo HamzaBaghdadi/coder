@@ -51,6 +51,7 @@ public static class Icons
     public static readonly Geometry Refresh = Geometry.Parse("M20 11a8 8 0 1 0-2.3 5.7 M20 4v7h-7");
     public static readonly Geometry Discard = Geometry.Parse("M9 14L4 9l5-5 M4 9h10.5a5.5 5.5 0 0 1 0 11H11");
     public static readonly Geometry Minus = Geometry.Parse("M5 12h14");
+    public static readonly Geometry More = Geometry.Parse("M5 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2Z M12 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2Z M19 11a1 1 0 1 0 0 2a1 1 0 1 0 0-2Z");
     public static readonly Geometry GoToFile = Geometry.Parse("M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z M14 3v5h5 M9 14h6 M12.5 11.5L15 14l-2.5 2.5");
     public static readonly Geometry Diff = Geometry.Parse("M8 4v13 M5 14l3 3l3-3 M16 20V7 M13 10l3-3l3 3");
     public static readonly Geometry Sync = Geometry.Parse("M4 12a8 8 0 0 1 13.7-5.6 M20 4v5h-5 M20 12a8 8 0 0 1-13.7 5.6 M4 20v-5h5");

@@ -210,11 +210,29 @@ public sealed partial class GitRepository
 
     // Stashes -----------------------------------------------------------------------------------
 
-    /// <summary>Stashes every change, untracked files included, under an optional message.</summary>
-    public Task StashAsync(string? message, CancellationToken cancellationToken = default) =>
-        RunAsync(string.IsNullOrWhiteSpace(message)
-            ? ["stash", "push", "--include-untracked"]
-            : ["stash", "push", "--include-untracked", "-m", message], cancellationToken);
+    /// <summary>
+    /// Stashes changes under an optional message: tracked changes (<see cref="GitStashMode.Tracked"/>), those and
+    /// the untracked files, or only what is staged (git 2.35+).
+    /// </summary>
+    public Task StashAsync(string? message, GitStashMode mode, CancellationToken cancellationToken = default)
+    {
+        List<string> arguments = ["stash", "push"];
+        if (mode == GitStashMode.IncludeUntracked)
+        {
+            arguments.Add("--include-untracked");
+        }
+        else if (mode == GitStashMode.Staged)
+        {
+            arguments.Add("--staged");
+        }
+
+        if (!string.IsNullOrWhiteSpace(message))
+        {
+            arguments.AddRange(["-m", message.Trim()]);
+        }
+
+        return RunAsync(arguments, cancellationToken);
+    }
 
     public async Task<IReadOnlyList<GitStash>> ListStashesAsync(CancellationToken cancellationToken = default)
     {
@@ -232,6 +250,34 @@ public sealed partial class GitRepository
 
     public Task DropStashAsync(GitStash stash, CancellationToken cancellationToken = default) =>
         RunAsync(["stash", "drop", stash.Reference], cancellationToken);
+
+    /// <summary>Deletes every stash (<c>git stash clear</c>).</summary>
+    public Task DropAllStashesAsync(CancellationToken cancellationToken = default) =>
+        RunAsync(["stash", "clear"], cancellationToken);
+
+    /// <summary>
+    /// The files a stash holds: its tracked changes (compared with the commit it was made on), then the untracked
+    /// files it saved, as added files. Each file's stashed content is at <see cref="GitStashFile.Revision"/>.
+    /// </summary>
+    public async Task<IReadOnlyList<GitStashFile>> StashFilesAsync(GitStash stash, CancellationToken cancellationToken = default)
+    {
+        var tracked = GitHistoryParser.ParseNameStatus(
+            await RunAsync(["diff", "--name-status", "-z", "-M", $"{stash.Reference}^1", stash.Reference, "--"], cancellationToken), Root);
+        var files = tracked.Select(change => new GitStashFile(change, stash.Reference, $"{stash.Reference}^1")).ToList();
+        try
+        {
+            // The third parent, when there is one, is a commit of the untracked files.
+            var untracked = await RunAsync(["ls-tree", "-r", "-z", "--name-only", $"{stash.Reference}^3"], cancellationToken);
+            files.AddRange(untracked.Split('\0', StringSplitOptions.RemoveEmptyEntries).Select(relative => new GitStashFile(
+                new GitChange(Path.GetFullPath(Path.Combine(Root, relative)), relative, GitChangeKind.Added), $"{stash.Reference}^3", null)));
+        }
+        catch (GitException)
+        {
+            // no untracked files in this stash
+        }
+
+        return files;
+    }
 
     // Branches and remotes ------------------------------------------------------------------------
 

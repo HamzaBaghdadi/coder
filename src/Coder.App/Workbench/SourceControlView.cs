@@ -11,6 +11,7 @@ using Coder.App.Mvvm;
 using Coder.App.Theme;
 using Coder.Core.Git;
 using Coder.Core.Syntax;
+using Coder.Presentation.Commands;
 using Coder.Presentation.Mvvm;
 using Coder.Presentation.SourceControl;
 
@@ -27,7 +28,7 @@ public sealed class SourceControlView : DockPanel
 
     private readonly SourceControlViewModel _sourceControl;
 
-    public SourceControlView(SourceControlViewModel sourceControl)
+    public SourceControlView(SourceControlViewModel sourceControl, CommandRegistry? commands = null)
     {
         _sourceControl = sourceControl;
         Background = Palette.SideBar;
@@ -186,7 +187,8 @@ public sealed class SourceControlView : DockPanel
             new FlatButton(Icons.Check, "Commit (Ctrl+Enter)") { Command = new RelayCommand(() => _ = sourceControl.CommitAsync()) },
             new FlatButton(Icons.ArrowDown, "Pull") { Command = new RelayCommand(() => _ = sourceControl.PullAsync()) },
             new FlatButton(Icons.ArrowUp, "Push") { Command = new RelayCommand(() => _ = sourceControl.PushAsync()) },
-            new FlatButton(Icons.Refresh, "Refresh") { Command = new RelayCommand(() => _ = sourceControl.RefreshAsync()) }).Dock(Dock.Top));
+            new FlatButton(Icons.Refresh, "Refresh") { Command = new RelayCommand(() => _ = sourceControl.RefreshAsync()) },
+            MoreActions(commands)).Dock(Dock.Top));
         Children.Add(new Panel { Children = { repositoryContent, noRepository } });
     }
 
@@ -349,6 +351,65 @@ public sealed class SourceControlView : DockPanel
         actions.LostFocus += (_, _) => actions.Opacity = panel.IsPointerOver ? 1 : 0;
         ToolTip.SetTip(panel, change.OriginalPath is null ? change.RelativePath : $"{change.RelativePath} (renamed from {Path.GetFileName(change.OriginalPath)})");
         return panel;
+    }
+
+    /// <summary>
+    /// The header's "More Actions" button (like VS Code's): pull, push, fetch, sync and checkout, then a Stash
+    /// submenu with every way to stash, apply, pop, drop and view stashes. Hidden without a command registry.
+    /// </summary>
+    private static FlatButton MoreActions(CommandRegistry? commands)
+    {
+        var button = new FlatButton(Icons.More, "More Actions") { IsVisible = commands is not null };
+        if (commands is null)
+        {
+            return button;
+        }
+
+        MenuItem Item(string header, string command)
+        {
+            var item = new MenuItem { Header = header, Command = commands.ToCommand(command) };
+            AutomationProperties.SetName(item, header);
+            return item;
+        }
+
+        var stash = new MenuItem
+        {
+            Header = "Stash",
+            ItemsSource = new Control[]
+            {
+                Item("Stash", CommandIds.GitStash),
+                Item("Stash (Include Untracked)", CommandIds.GitStashIncludeUntracked),
+                Item("Stash Staged", CommandIds.GitStashStaged),
+                new Separator(),
+                Item("Apply Latest Stash", CommandIds.GitApplyLatestStash),
+                Item("Apply Stash…", CommandIds.GitApplyStash),
+                new Separator(),
+                Item("Pop Latest Stash", CommandIds.GitPopLatestStash),
+                Item("Pop Stash…", CommandIds.GitPopStash),
+                new Separator(),
+                Item("Drop Stash…", CommandIds.GitDropStash),
+                Item("Drop All Stashes…", CommandIds.GitDropAllStashes),
+                new Separator(),
+                Item("View Stash…", CommandIds.GitViewStash),
+            },
+        };
+        AutomationProperties.SetName(stash, "Stash");
+        button.ContextMenu = new ContextMenu
+        {
+            Placement = Avalonia.Controls.PlacementMode.BottomEdgeAlignedRight,
+            ItemsSource = new Control[]
+            {
+                Item("Pull", CommandIds.GitPull),
+                Item("Push", CommandIds.GitPush),
+                Item("Fetch", CommandIds.GitFetch),
+                Item("Sync", CommandIds.GitSync),
+                Item("Checkout to…", CommandIds.GitCheckout),
+                new Separator(),
+                stash,
+            },
+        };
+        button.Click += (_, _) => button.ContextMenu.Open(button);
+        return button;
     }
 
     private static FlatButton SmallButton(Avalonia.Media.Geometry icon, string name, Func<Task> action) =>

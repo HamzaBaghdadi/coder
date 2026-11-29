@@ -111,10 +111,15 @@ public static class CommandIds
     public const string GitFetch = "git.fetch";
     public const string GitSync = "git.sync";
     public const string GitStash = "git.stash";
+    public const string GitStashIncludeUntracked = "git.stashIncludeUntracked";
+    public const string GitStashStaged = "git.stashStaged";
+    public const string GitApplyLatestStash = "git.stashApplyLatest";
     public const string GitPopLatestStash = "git.stashPopLatest";
     public const string GitApplyStash = "git.stashApply";
     public const string GitPopStash = "git.stashPop";
     public const string GitDropStash = "git.stashDrop";
+    public const string GitDropAllStashes = "git.stashDropAll";
+    public const string GitViewStash = "git.viewStash";
     public const string MergeAcceptAllCurrent = "merge-conflict.accept.all-current";
     public const string MergeAcceptAllIncoming = "merge-conflict.accept.all-incoming";
     public const string MergeAcceptAllBoth = "merge-conflict.accept.all-both";

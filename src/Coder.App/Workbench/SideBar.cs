@@ -18,7 +18,7 @@ public sealed class SideBar : Border
             {
                 new ExplorerView(workbench).Bind(IsVisibleProperty, workbench, x => x.ActiveSideBarView, view => view == SideBarView.Explorer),
                 new SearchView(workbench.Search).Bind(IsVisibleProperty, workbench, x => x.ActiveSideBarView, view => view == SideBarView.Search),
-                new SourceControlView(workbench.SourceControl).Bind(IsVisibleProperty, workbench, x => x.ActiveSideBarView, view => view == SideBarView.SourceControl),
+                new SourceControlView(workbench.SourceControl, workbench.Commands).Bind(IsVisibleProperty, workbench, x => x.ActiveSideBarView, view => view == SideBarView.SourceControl),
                 new ExtensionsView(workbench.Extensions).Bind(IsVisibleProperty, workbench, x => x.ActiveSideBarView, view => view == SideBarView.Extensions),
             },
         };

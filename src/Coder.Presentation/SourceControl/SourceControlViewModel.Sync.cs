@@ -90,7 +90,45 @@ public sealed partial class SourceControlViewModel
 
     // Stashes ---------------------------------------------------------------------------------------
 
-    public Task StashAsync(string? message) => RunAsync(repository => repository.StashAsync(message), "Stashing…");
+    public Task StashAsync(string? message, GitStashMode mode) => RunAsync(repository => repository.StashAsync(message, mode), "Stashing…");
+
+    public Task DropAllStashesAsync() => RunAsync(repository => repository.DropAllStashesAsync(), "Dropping stashes…");
+
+    /// <summary>The files a stash holds (empty, with the error shown, when git fails).</summary>
+    public async Task<IReadOnlyList<GitStashFile>> StashFilesAsync(GitStash stash)
+    {
+        try
+        {
+            return _repository is { } repository ? await repository.StashFilesAsync(stash) : [];
+        }
+        catch (GitException exception)
+        {
+            Message = exception.Message;
+            return [];
+        }
+    }
+
+    /// <summary>Shows one stashed file side by side with its version before the change.</summary>
+    public async Task OpenStashFileAsync(GitStash stash, GitStashFile file)
+    {
+        if (_repository is not { } repository)
+        {
+            return;
+        }
+
+        var change = file.Change;
+        var original = file.BaseRevision is { } baseRevision && change.Kind != GitChangeKind.Added
+            ? await repository.ShowFileAsync(change.OriginalPath ?? change.Path, baseRevision) ?? string.Empty
+            : string.Empty;
+        var modified = change.Kind == GitChangeKind.Deleted ? string.Empty : await repository.ShowFileAsync(change.Path, file.Revision) ?? string.Empty;
+        if (original.Contains('\0', StringComparison.Ordinal) || modified.Contains('\0', StringComparison.Ordinal))
+        {
+            Message = $"{change.FileName} is a binary file and can't be compared as text.";
+            return;
+        }
+
+        _editors.OpenDiff(new DiffTabViewModel(change.Path, file.BaseRevision is null ? "Untracked" : "Before", original, stash.Reference, modified));
+    }
 
     public async Task<IReadOnlyList<GitStash>> ListStashesAsync()
     {

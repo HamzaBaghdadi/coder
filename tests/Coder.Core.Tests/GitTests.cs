@@ -213,16 +213,66 @@ public sealed class GitTests : IDisposable
 
         // Stash everything, see it listed, pop it back.
         await File.WriteAllTextAsync(Path.Combine(_root, "new.txt"), "untracked", token);
-        await repository.StashAsync("work in progress", token);
+        await repository.StashAsync("work in progress", GitStashMode.IncludeUntracked, token);
         Assert.Equal(0, (await repository.StatusAsync(token)).ChangeCount);
         var stash = Assert.Single(await repository.ListStashesAsync(token));
         Assert.Equal("stash@{0}", stash.Reference);
         Assert.Contains("work in progress", stash.Description, StringComparison.Ordinal);
 
+        // Its files: the tracked change against its base, the untracked file as added.
+        var files = await repository.StashFilesAsync(stash, token);
+        Assert.Equal(["new.txt", "notes.txt"], files.Select(f => f.Change.RelativePath).Order());
+        var untracked = files.Single(f => f.Change.RelativePath == "new.txt");
+        Assert.Equal(GitChangeKind.Added, untracked.Change.Kind);
+        Assert.Null(untracked.BaseRevision);
+        Assert.Equal("untracked", await repository.ShowFileAsync(untracked.Change.Path, untracked.Revision, token));
+        var notes = files.Single(f => f.Change.RelativePath == "notes.txt");
+        Assert.Equal("one\ntwo\n", (await repository.ShowFileAsync(notes.Change.Path, notes.BaseRevision!, token))!.ReplaceLineEndings("\n"));
+
         await repository.ApplyStashAsync(stash, drop: true, token);
         Assert.Empty(await repository.ListStashesAsync(token));
         Assert.True(File.Exists(Path.Combine(_root, "new.txt")));
         Assert.Equal("ONE\ntwo\nthree\n", (await File.ReadAllTextAsync(file, token)).ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public async Task Stash_modes_take_what_they_say_and_drop_all_clears_them()
+    {
+        if (!GitRepository.IsGitInstalled)
+        {
+            Assert.Skip("git is not installed.");
+            return;
+        }
+
+        var token = TestContext.Current.CancellationToken;
+        Git("init", "-q", "-b", "main");
+        Configure(_root);
+        await File.WriteAllTextAsync(Path.Combine(_root, "a.txt"), "a\n", token);
+        await File.WriteAllTextAsync(Path.Combine(_root, "b.txt"), "b\n", token);
+        Git("add", "-A");
+        Git("commit", "-q", "-m", "first");
+        var repository = GitRepository.Open(_root)!;
+        var untracked = Path.Combine(_root, "new.txt");
+
+        // Plain stash: tracked changes go, the untracked file stays.
+        await File.WriteAllTextAsync(Path.Combine(_root, "a.txt"), "A\n", token);
+        await File.WriteAllTextAsync(untracked, "new", token);
+        await repository.StashAsync(null, GitStashMode.Tracked, token);
+        var status = await repository.StatusAsync(token);
+        Assert.Equal(1, status.ChangeCount);
+        Assert.True(File.Exists(untracked));
+
+        // Staged: only the staged file goes.
+        await File.WriteAllTextAsync(Path.Combine(_root, "a.txt"), "A\n", token);
+        await File.WriteAllTextAsync(Path.Combine(_root, "b.txt"), "B\n", token);
+        Git("add", "b.txt");
+        await repository.StashAsync("staged only", GitStashMode.Staged, token);
+        Assert.Equal("b\n", (await File.ReadAllTextAsync(Path.Combine(_root, "b.txt"), token)).ReplaceLineEndings("\n"));
+        Assert.Equal("A\n", (await File.ReadAllTextAsync(Path.Combine(_root, "a.txt"), token)).ReplaceLineEndings("\n"));
+        Assert.Equal(2, (await repository.ListStashesAsync(token)).Count);
+
+        await repository.DropAllStashesAsync(token);
+        Assert.Empty(await repository.ListStashesAsync(token));
     }
 
     private void Configure(string repository)

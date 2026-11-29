@@ -209,3 +209,21 @@ public sealed record GitBranch(string Name, bool IsRemote, bool IsCurrent, strin
 
 /// <summary>A stash: its reference ("stash@{0}"), its description and how long ago it was made.</summary>
 public sealed record GitStash(string Reference, string Description, string Age);
+
+/// <summary>What a stash takes.</summary>
+public enum GitStashMode
+{
+    /// <summary>Changes to tracked files, staged or not.</summary>
+    Tracked,
+
+    /// <summary>Tracked changes and the untracked files.</summary>
+    IncludeUntracked,
+
+    /// <summary>Only the staged changes.</summary>
+    Staged,
+}
+
+/// <summary>A file in a stash.</summary>
+/// <param name="Revision">Where its stashed content is (<c>stash@{0}</c>, or <c>stash@{0}^3</c> for an untracked file).</param>
+/// <param name="BaseRevision">Where its content before the change is; null for an untracked file.</param>
+public sealed record GitStashFile(GitChange Change, string Revision, string? BaseRevision);
