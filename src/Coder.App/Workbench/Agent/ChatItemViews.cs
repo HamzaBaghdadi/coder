@@ -47,7 +47,7 @@ public static class ChatItemViews
 
         // A right-aligned bubble; the smaller bottom-right corner points at its sender.
         var radius = Spacing.RadiusLarge.TopLeft;
-        return new Border
+        var bubble = new Border
         {
             Classes = { "chat-user" },
             Background = Palette.Elevated,
@@ -58,6 +58,38 @@ public static class ChatItemViews
             Margin = new Thickness(Spacing.XXL, 0, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right,
             Child = content,
+        };
+
+        // Under the bubble, shown while the message is hovered (or its menu is open): fork from here.
+        var fork = new FlatButton(Icons.Branch, "Fork from this message", iconSize: 13) { Opacity = 0, HorizontalAlignment = HorizontalAlignment.Right };
+        fork.Click += (_, _) => ForkMenu(item).Open(fork);
+        var root = new StackPanel { Spacing = 2, Background = Brushes.Transparent, Children = { bubble, fork } };
+        root.PointerEntered += (_, _) => fork.Opacity = 1;
+        root.PointerExited += (_, _) => fork.Opacity = 0;
+        fork.GotFocus += (_, _) => fork.Opacity = 1; // reachable from the keyboard too
+        return root;
+    }
+
+    /// <summary>The three ways to fork from a message; the code ones need a snapshot from before it.</summary>
+    private static ContextMenu ForkMenu(UserMessageItem item)
+    {
+        MenuItem Choice(string header, string tip, System.Windows.Input.ICommand? command, bool enabled)
+        {
+            var choice = new MenuItem { Header = header, Command = command, IsEnabled = enabled && command is not null };
+            ToolTip.SetTip(choice, enabled ? tip : "There is no snapshot of the code from before this message (no folder was open, or git isn't installed).");
+            AutomationProperties.SetName(choice, header);
+            return choice;
+        }
+
+        return new ContextMenu
+        {
+            Placement = PlacementMode.BottomEdgeAlignedRight,
+            ItemsSource = new List<Control>
+            {
+                Choice("Fork conversation from here", "A new chat with everything before this message, and this message ready to edit and send. This chat stays in the history.", item.ForkConversationCommand, enabled: true),
+                Choice("Fork code from here", "Put the files back to how they were before this message. You can undo it.", item.ForkCodeCommand, item.CanForkCode),
+                Choice("Fork code and conversation from here", "Both: the files go back, and a new chat starts from this message.", item.ForkBothCommand, item.CanForkCode),
+            },
         };
     }
 
@@ -513,7 +545,7 @@ public static class ChatItemViews
         };
         if (item.RetryCommand is { } retry)
         {
-            var button = new FlatButton { Classes = { "secondary" }, Content = "Retry", Command = retry, Padding = new Thickness(Spacing.S, 2), Margin = new Thickness(Spacing.S, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
+            var button = new FlatButton { Classes = { "secondary" }, Content = item.ActionLabel, Command = retry, Padding = new Thickness(Spacing.S, 2), Margin = new Thickness(Spacing.S, 0, 0, 0), VerticalAlignment = VerticalAlignment.Top };
             panel.Children.Add(button.Dock(Dock.Right));
         }
 

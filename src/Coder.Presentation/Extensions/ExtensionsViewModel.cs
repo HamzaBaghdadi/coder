@@ -316,6 +316,61 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
         RefreshInstalled();
     }
 
+    internal bool IsDisabled(string id) => _store.IsDisabled(id);
+
+    /// <summary>Turns an extension off (its program stops, its themes, snippets, servers and views go) or on again.</summary>
+    internal void SetEnabled(ExtensionItemViewModel item, bool enabled)
+    {
+        if (item.Installed is not { } installed)
+        {
+            return;
+        }
+
+        try
+        {
+            _store.SetEnabled(installed.Id, enabled); // the store's Changed refreshes the rows and the extension host
+            Message = string.Empty;
+        }
+        catch (ExtensionException exception)
+        {
+            Message = exception.Message;
+        }
+    }
+
+    private bool _isUpdatingAll;
+
+    /// <summary>"Update All" is running.</summary>
+    public bool IsUpdatingAll
+    {
+        get => _isUpdatingAll;
+        private set => SetProperty(ref _isUpdatingAll, value);
+    }
+
+    /// <summary>The Extensions view's "Update All": every installed extension with a newer version, one after another.</summary>
+    public async Task UpdateAllAsync()
+    {
+        if (IsUpdatingAll)
+        {
+            return;
+        }
+
+        IsUpdatingAll = true;
+        try
+        {
+            foreach (var id in Installed.Where(i => i.HasUpdate).Select(i => i.Id).ToList())
+            {
+                if (Installed.FirstOrDefault(i => i.Id == id && i.HasUpdate) is { } item) // rows are rebuilt after each update
+                {
+                    await UpdateAsync(item);
+                }
+            }
+        }
+        finally
+        {
+            IsUpdatingAll = false;
+        }
+    }
+
     /// <summary>Installs the newer version over the installed one (its program is stopped first, then started again).</summary>
     internal async Task UpdateAsync(ExtensionItemViewModel item)
     {
@@ -417,7 +472,15 @@ public sealed class ExtensionItemViewModel : ObservableObject
         SetTheme = new RelayCommand(() => _ = _owner.SetThemeAsync(this));
         ShowDetails = new RelayCommand(() => _owner.ShowDetails(this));
         Update = new RelayCommand(() => _ = _owner.UpdateAsync(this));
+        ToggleEnabled = new RelayCommand(() => _owner.SetEnabled(this, IsDisabled));
+        IsDisabled = installed is not null && owner.IsDisabled(installed.Id);
     }
+
+    /// <summary>Installed but turned off: nothing of it runs or shows until it is enabled again.</summary>
+    public bool IsDisabled { get; }
+
+    /// <summary>Disable (or Enable again).</summary>
+    public System.Windows.Input.ICommand ToggleEnabled { get; }
 
     /// <summary>Installed, with a newer version in its marketplace (<see cref="Listing"/>).</summary>
     public bool HasUpdate => Installed is { } installed && Listing is { } listing && ExtensionStore.CompareVersions(listing.Version, installed.Version) > 0;
@@ -453,7 +516,7 @@ public sealed class ExtensionItemViewModel : ObservableObject
 
     /// <summary>"dracula-theme · 474K installs · Open VSX", "dracula-theme · 2 themes" or "coder · snippets for csharp, razor".</summary>
     public string Details => Installed is { } installed
-        ? $"{installed.Publisher} · {Contents(installed)}{(HasUpdate ? $" · v{Listing!.Version} available" : string.Empty)}"
+        ? $"{installed.Publisher} · {Contents(installed)}{(IsDisabled ? " · disabled" : string.Empty)}{(HasUpdate ? $" · v{Listing!.Version} available" : string.Empty)}"
         : $"{Listing!.Publisher}{(Listing.Verified ? " ✓" : string.Empty)} · {Count(Listing.DownloadCount)} installs · {Listing.Source}{(Listing.RunsProgram ? " · runs a program" : string.Empty)}";
 
     private static string Contents(InstalledExtension installed)

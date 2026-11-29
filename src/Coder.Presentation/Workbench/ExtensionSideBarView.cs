@@ -23,6 +23,9 @@ public sealed class ExtensionSideBarView(string id, string title, string extensi
     /// <summary>For a view that shows Coder's chat (<c>"type": "agent"</c>): the agent it talks to.</summary>
     public string? AgentId { get; init; }
 
+    /// <summary>The extension's icon file, when it has one (shown in its chat).</summary>
+    public string? IconPath { get; init; }
+
     /// <summary>That chat, once the workbench made it (<see cref="WorkbenchViewModel.AgentChat"/>).</summary>
     public Coder.Presentation.Agent.AgentViewModel? Chat { get; internal set; }
 

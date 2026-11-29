@@ -44,6 +44,22 @@ public sealed class ExtensionsView : DockPanel
         Children.Add(SideBarHeader.Create("Extensions", refresh).Dock(Dock.Top));
         Children.Add(search.Dock(Dock.Top));
 
+        // At the top while updates are waiting: one click updates them all.
+        var updateAll = new FlatButton
+        {
+            Classes = { "primary" },
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Center,
+            Margin = new Thickness(Spacing.M, 0, Spacing.M, Spacing.S),
+            Command = new RelayCommand(() => _ = extensions.UpdateAllAsync()),
+        }
+            .Bind(ContentControl.ContentProperty, extensions, x => x.UpdateCount, count => count == 1 ? "Update 1 Extension" : $"Update All ({count})")
+            .Bind(IsVisibleProperty, extensions, x => x.UpdateCount, count => count > 0)
+            .Bind(IsEnabledProperty, extensions, x => x.IsUpdatingAll, busy => !busy);
+        AutomationProperties.SetName(updateAll, "Update All Extensions");
+        ToolTip.SetTip(updateAll, "Install the newer version of every extension that has one");
+        Children.Add(updateAll.Dock(Dock.Top));
+
         var message = new TextBlock
         {
             Foreground = Palette.TextSecondary,
@@ -175,11 +191,12 @@ public sealed class ExtensionsView : DockPanel
                     .Bind(IsEnabledProperty, item, x => x.IsBusy, busy => !busy));
             }
 
-            if (item.HasThemes)
+            if (item.HasThemes && !item.IsDisabled)
             {
                 actions.Children.Add(Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: !item.HasUpdate));
             }
 
+            actions.Children.Add(Action(item.IsDisabled ? "Enable" : "Disable", $"{(item.IsDisabled ? "Enable" : "Disable")} {item.DisplayName}", item.ToggleEnabled, primary: item.IsDisabled));
             actions.Children.Add(Action("Uninstall", $"Uninstall {item.DisplayName}", item.Uninstall, primary: false));
             if (item.HasUpdate)
             {
@@ -199,6 +216,7 @@ public sealed class ExtensionsView : DockPanel
         // A rounded row inset from the edges, like the list rows elsewhere.
         var row = new Border
         {
+            Opacity = item.IsDisabled ? 0.6 : 1, // disabled: still listed, visibly off
             Margin = new Thickness(Spacing.XS, 0),
             Padding = new Thickness(Spacing.S),
             CornerRadius = Spacing.RadiusMedium,

@@ -21,6 +21,9 @@ public sealed record AgentServices(HttpClient Http, IApiKeyStore Keys, ICommandR
 
     /// <summary>Where chats are saved; null keeps no history.</summary>
     public ChatHistoryStore? History { get; init; }
+
+    /// <summary>Snapshots of the folder's files taken before each message, to fork the code from it; null turns that off.</summary>
+    public Coder.Core.Git.WorkspaceCheckpoints? Checkpoints { get; init; }
 }
 
 /// <summary>What Coder Agent needs from the workbench.</summary>
@@ -34,6 +37,9 @@ public sealed record AgentWorkspace(
 {
     /// <summary>The coding agents extensions bring (kept up to date by the extension host).</summary>
     public ObservableCollection<AgentServer> AgentServers { get; init; } = [];
+
+    /// <summary>Asks the user (message, detail, confirm button); null answers yes.</summary>
+    public Func<string, string, string, Task<bool>>? Confirm { get; init; }
 }
 
 /// <summary>
@@ -276,6 +282,8 @@ public sealed partial class AgentViewModel : ObservableObject
         _conversation.Clear();
         ResetAgentSession();
         Attachments.Clear();
+        _forkContext = null;
+        _forkTitle = null;
         Notice = null;
         Usage = string.Empty;
         OnPropertyChanged(nameof(HasMessages));
@@ -345,9 +353,12 @@ public sealed partial class AgentViewModel : ObservableObject
         Notice = null;
         var message = await BuildMessageAsync(text, attachments, provider.FindModel(Model));
         BeginChat(text, attachments);
-        Items.Add(new UserMessageItem(text, attachments));
+        var sent = NewUserMessage(text, attachments, _conversation.Count(m => m.Role != ChatRole.System));
+        Items.Add(sent);
         OnPropertyChanged(nameof(HasMessages));
         _conversation.Add(message);
+        SaveChat();
+        await TakeCheckpointAsync(sent); // before the agent touches a file: "fork code from here" goes back to this
         SaveChat();
         await RunAsync(provider, Model);
     }

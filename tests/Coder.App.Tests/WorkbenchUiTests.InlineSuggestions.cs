@@ -277,7 +277,8 @@ public sealed partial class WorkbenchUiTests
 
             await WaitUntil(() => { workbench.Completion.Close(); return editor.ShownInlineSuggestion is not null; }, () => $"status {workbench.InlineSuggestions.Status}, {provider.Requests.Count} requests");
             Assert.Equal("ples", editor.ShownInlineSuggestion);
-            Assert.Contains("<li>Ap<CURSOR></li>", provider.Requests[0].Messages[^1].Text, StringComparison.Ordinal);
+            // The request behind the shown suggestion is the last one (a slow machine may also send one after "A").
+            Assert.Contains("<li>Ap<CURSOR></li>", provider.Requests[^1].Messages[^1].Text, StringComparison.Ordinal);
 
             window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();

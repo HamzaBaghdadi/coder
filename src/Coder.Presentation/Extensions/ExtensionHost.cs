@@ -96,7 +96,7 @@ public sealed class ExtensionHost : IAsyncDisposable
         store.Changed += (_, _) => Post(() => _ = RefreshAsync());
         api.Notification += (_, n) => Broadcast(n.Method, n.Parameters);
         api.TargetedNotification += (_, n) => SendTo(n.ExtensionId, n.Method, n.Parameters);
-        foreach (var extension in store.Installed())
+        foreach (var extension in store.Enabled())
         {
             RegisterCommands(extension); // in the palette at once; the programs wait for StartAsync
         }
@@ -123,12 +123,15 @@ public sealed class ExtensionHost : IAsyncDisposable
             return;
         }
 
-        var installed = _store.Installed().ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase);
+        var installed = _store.Enabled().ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase); // a disabled extension counts as gone
         foreach (var id in _registeredCommands.Keys.Where(id => !installed.ContainsKey(id)).ToList())
         {
             UnregisterCommands(id);
             RemoveViews(id);
-            _trust.Forget(id); // uninstalled: a reinstall asks again
+            if (_store.Find(id) is null)
+            {
+                _trust.Forget(id); // uninstalled, not just disabled: a reinstall asks again
+            }
         }
 
         foreach (var extension in installed.Values)
@@ -267,6 +270,7 @@ public sealed class ExtensionHost : IAsyncDisposable
             {
                 Panel = view.Type == "panel" ? new PanelSurface(e => SendPanelEvent(extension.Id, view.Id, string.Empty, e)) : null,
                 AgentId = view.Type == "agent" ? view.Agent : null,
+                IconPath = extension.IconPath,
             });
         }
 

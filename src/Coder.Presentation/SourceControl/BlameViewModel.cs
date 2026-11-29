@@ -85,6 +85,50 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
         return blame.IsCommitted ? $"{Who(blame)}, {When(blame)} • {blame.Summary}" : "You • Uncommitted changes";
     }
 
+    /// <summary>
+    /// What the blame hover card shows for a line, like VS Code's: who, when (relative and exact), the whole
+    /// commit message and its hash. Null when the line isn't blamed (stale, untracked, or blame turned off).
+    /// </summary>
+    public async Task<BlameDetails?> DetailsAsync(EditorTabViewModel tab, int line)
+    {
+        if (LineOf(tab, line) is not { } blame)
+        {
+            return null;
+        }
+
+        if (!blame.IsCommitted)
+        {
+            return new BlameDetails("You", null, true, DateTimeOffset.Now, "now", string.Empty, "Uncommitted changes", string.Empty, string.Empty, false);
+        }
+
+        var message = _repository() is { } repository ? await repository.CommitMessageAsync(blame.Hash) : null;
+        var you = Who(blame) == "You";
+        return new BlameDetails(blame.Author, blame.Email, you, blame.Date, When(blame), RelativeTime.Exact(blame.Date),
+            message is { Length: > 0 } ? message : blame.Summary, blame.Hash, blame.ShortHash, true);
+    }
+
+    /// <summary>Finds authors' pictures (GitHub) for the blame card; null shows initials only (tests, offline builds).</summary>
+    public CommitAvatars? Avatars { get; set; }
+
+    private (GitRepository Repository, Task<string?> Url)? _remote;
+
+    /// <summary>The address of the author's picture for the card, or null (no GitHub, no picture, or not looked up).</summary>
+    public async Task<string?> AvatarUrlAsync(BlameDetails details)
+    {
+        if (Avatars is not { } avatars || !details.IsCommitted || details.Email is not { Length: > 0 } email || _repository() is not { } repository)
+        {
+            return null;
+        }
+
+        if (_remote is not { } remote || !ReferenceEquals(remote.Repository, repository))
+        {
+            remote = (repository, repository.RemoteUrlAsync());
+            _remote = remote;
+        }
+
+        return await avatars.AvatarUrlAsync(email, details.Hash, await remote.Url);
+    }
+
     /// <summary>Blames the active file again (after a commit, checkout or pull).</summary>
     public void Refresh() => Schedule();
 
@@ -203,3 +247,11 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
         }
     }
 }
+
+/// <summary>A line's blame in full, for the hover card.</summary>
+/// <param name="IsYou">The author is the user (their git email).</param>
+/// <param name="Relative">"2 days ago".</param>
+/// <param name="Exact">The date and time, as the status bar's tooltip writes it.</param>
+/// <param name="Message">The commit's whole message.</param>
+/// <param name="IsCommitted">False for lines changed since the last commit.</param>
+public sealed record BlameDetails(string Author, string? Email, bool IsYou, DateTimeOffset Date, string Relative, string Exact, string Message, string Hash, string ShortHash, bool IsCommitted);

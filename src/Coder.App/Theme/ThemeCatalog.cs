@@ -8,7 +8,8 @@ namespace Coder.App.Theme;
 /// Coder's themes folder), found when the theme picker opens and turned into Coder themes when chosen.
 /// Converted themes are kept, so previewing through the list stays quick.
 /// </summary>
-public sealed class ThemeCatalog(IReadOnlyList<string> extensionFolders, string? themesFolder) : IColorThemeCatalog
+/// <param name="skip">Extension folders to leave out (disabled extensions).</param>
+public sealed class ThemeCatalog(IReadOnlyList<string> extensionFolders, string? themesFolder, Func<string, bool>? skip = null) : IColorThemeCatalog
 {
     private readonly Dictionary<string, ColorTheme> _converted = [];
     private IReadOnlyList<VsCodeThemeEntry>? _entries;
@@ -18,7 +19,7 @@ public sealed class ThemeCatalog(IReadOnlyList<string> extensionFolders, string?
 
     public async Task<IReadOnlyList<ColorThemeChoice>> FindAsync()
     {
-        var entries = await Task.Run(() => VsCodeThemeCatalog.Discover(extensionFolders, themesFolder));
+        var entries = await Task.Run(() => VsCodeThemeCatalog.Discover(extensionFolders, themesFolder, skip));
         _entries = entries;
         _converted.Clear(); // a theme file may have been edited since
         return entries.Select(entry => new ColorThemeChoice(entry.Id, entry.Label, entry.Source)).ToList();
@@ -32,7 +33,7 @@ public sealed class ThemeCatalog(IReadOnlyList<string> extensionFolders, string?
             return theme;
         }
 
-        _entries ??= VsCodeThemeCatalog.Discover(extensionFolders, themesFolder);
+        _entries ??= VsCodeThemeCatalog.Discover(extensionFolders, themesFolder, skip);
         if (_entries.FirstOrDefault(e => e.Id == id) is not { } entry)
         {
             return null;

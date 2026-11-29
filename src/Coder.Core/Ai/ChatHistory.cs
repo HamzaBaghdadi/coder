@@ -38,6 +38,12 @@ public sealed record SavedChatEntry(string Kind, string Text)
     public bool IsError { get; init; }
 
     public IReadOnlyList<SavedAttachment>? Attachments { get; init; }
+
+    /// <summary>A user message's code checkpoint: the folder's files just before it was sent.</summary>
+    public string? Checkpoint { get; init; }
+
+    /// <summary>A user message's place in the conversation the model saw (how many messages came before it).</summary>
+    public int? ConversationIndex { get; init; }
 }
 
 /// <summary>A whole saved chat: what it showed, the conversation the model saw, and who it talked to.</summary>

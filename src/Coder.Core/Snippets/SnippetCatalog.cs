@@ -15,7 +15,7 @@ public sealed class SnippetCatalog
     private IReadOnlyList<SnippetDefinition>? _all;
 
     public SnippetCatalog(ExtensionStore store)
-        : this(store.Installed)
+        : this(store.Enabled)
     {
         store.Changed += (_, _) => _all = null;
     }

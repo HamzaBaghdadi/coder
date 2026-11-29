@@ -36,6 +36,19 @@ public sealed partial class GitRepository
             ["log", "--follow", "-z", GitHistoryParser.LogFormat, $"--max-count={count}", "--", .. Relative([path])], cancellationToken));
     }
 
+    /// <summary>A commit's whole message (subject and body), as written; null when the commit isn't known here.</summary>
+    public async Task<string?> CommitMessageAsync(string hash, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await RunAsync(["show", "-s", "--format=%B", hash, "--"], cancellationToken)).TrimEnd();
+        }
+        catch (GitException)
+        {
+            return null; // a shallow clone, or a hash from another repository
+        }
+    }
+
     /// <summary>The files a commit changed, compared with its first parent (the first commit: with nothing).</summary>
     public async Task<IReadOnlyList<GitChange>> CommitChangesAsync(GitCommit commit, CancellationToken cancellationToken = default)
     {

@@ -8,12 +8,44 @@ namespace Coder.Presentation.Agent;
 /// <summary>One entry of the chat: a message, a tool the agent used, or a notice.</summary>
 public abstract class ChatItem : ObservableObject;
 
-/// <summary>What the user sent, with the files and images attached.</summary>
+/// <summary>
+/// What the user sent, with the files and images attached. It can be forked from: the code put back to how
+/// it was just before it (its checkpoint), the conversation started again from it, or both.
+/// </summary>
 public sealed class UserMessageItem(string text, IReadOnlyList<AgentAttachment> attachments) : ChatItem
 {
+    private string? _checkpoint;
+
     public string Text { get; } = text;
 
     public IReadOnlyList<AgentAttachment> Attachments { get; } = attachments;
+
+    /// <summary>The folder's files just before this message was sent; null when none was taken (no folder, no git).</summary>
+    public string? Checkpoint
+    {
+        get => _checkpoint;
+        set
+        {
+            if (SetProperty(ref _checkpoint, value))
+            {
+                OnPropertyChanged(nameof(CanForkCode));
+            }
+        }
+    }
+
+    /// <summary>How many messages of the conversation the model saw came before this one.</summary>
+    public int ConversationIndex { get; init; }
+
+    public bool CanForkCode => Checkpoint is not null;
+
+    /// <summary>"Fork code from here": the files go back to how they were before this message.</summary>
+    public ICommand? ForkCodeCommand { get; set; }
+
+    /// <summary>"Fork conversation from here": a new chat with everything before this message, and this message to edit.</summary>
+    public ICommand? ForkConversationCommand { get; set; }
+
+    /// <summary>"Fork code and conversation from here": both.</summary>
+    public ICommand? ForkBothCommand { get; set; }
 }
 
 /// <summary>
@@ -476,6 +508,9 @@ public sealed class NoticeItem(string text, bool isError, ICommand? retry = null
 
     public bool IsError { get; } = isError;
 
-    /// <summary>Sends the last request again; null when there is nothing to retry.</summary>
+    /// <summary>Sends the last request again (or the notice's own action); null when there is nothing to do.</summary>
     public ICommand? RetryCommand { get; } = retry;
+
+    /// <summary>The action button's text: "Retry" unless the notice offers something else ("Undo").</summary>
+    public string ActionLabel { get; init; } = "Retry";
 }

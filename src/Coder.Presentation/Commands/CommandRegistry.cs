@@ -58,6 +58,8 @@ public static class CommandIds
     public const string Save = "workbench.save";
     public const string SaveAs = "workbench.saveAs";
     public const string CloseEditor = "workbench.closeEditor";
+    public const string SaveAll = "workbench.saveAll";
+    public const string CloseAllEditors = "workbench.closeAllEditors";
     public const string NextEditor = "workbench.nextEditor";
     public const string PreviousEditor = "workbench.previousEditor";
     public const string ToggleSideBar = "workbench.toggleSideBar";

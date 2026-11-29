@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Coder.Presentation.Workbench;
@@ -21,6 +22,7 @@ public sealed class LanguageOverlay : Canvas
     private readonly CompletionWidget _completion;
     private readonly CompletionDetailsCard _details = new();
     private readonly HoverCard _hover = new();
+    private readonly BlameCard _blame = new();
     private readonly SignatureHelpCard _signature = new();
     private readonly DispatcherTimer _hideHover;
     private int _hoverGeneration;
@@ -34,12 +36,13 @@ public sealed class LanguageOverlay : Canvas
         Children.Add(_completion);
         Children.Add(_details);
         Children.Add(_hover);
+        Children.Add(_blame);
         Children.Add(_signature);
 
         _hideHover = new DispatcherTimer(HoverGrace, DispatcherPriority.Input, (_, _) =>
         {
             _hideHover!.Stop();
-            if (!_hover.IsPointerOver)
+            if (!_hover.IsPointerOver && !_blame.IsPointerOver)
             {
                 HideHover();
             }
@@ -55,6 +58,8 @@ public sealed class LanguageOverlay : Canvas
         };
         editor.HoverRequested += async (_, offset) => await ShowHoverAsync(offset);
         editor.HoverEnded += (_, _) => _hideHover.Start();
+        editor.BlameHoverRequested += async (_, e) => await ShowBlameAsync(e.Line, e.Bounds);
+        _blame.PointerExited += (_, _) => _hideHover.Start();
         editor.DefinitionRequested += async (_, _) => await workbench.GoToDefinitionAsync();
         _hover.PointerExited += (_, _) => _hideHover.Start();
 
@@ -269,10 +274,64 @@ public sealed class LanguageOverlay : Canvas
         SetTop(_hover, top);
     }
 
+    /// <summary>The inline blame was hovered: its card, above the annotation (below it near the top).</summary>
+    private async Task ShowBlameAsync(int line, Rect annotation)
+    {
+        _hideHover.Stop();
+        if (_workbench.Editors.ActiveEditor is not { } tab || _workbench.Completion.IsOpen)
+        {
+            return;
+        }
+
+        var generation = ++_hoverGeneration;
+        var details = await _workbench.SourceControl.Blame.DetailsAsync(tab, line);
+        if (details is null || generation != _hoverGeneration || !ReferenceEquals(tab, _workbench.Editors.ActiveEditor)
+            || _editor.View.TranslatePoint(annotation.TopLeft, this) is not { } at)
+        {
+            return;
+        }
+
+        _hover.IsVisible = false;
+        _blame.Show(details, hash => _ = CopyAsync(hash), hash =>
+        {
+            HideHover();
+            _ = _workbench.ShowCommitInGraphAsync(hash);
+        });
+        _blame.IsVisible = true;
+        _blame.Measure(new Size(Bounds.Width, Bounds.Height));
+        var size = _blame.DesiredSize;
+        var top = at.Y - size.Height - 4;
+        if (top < 0)
+        {
+            top = at.Y + annotation.Height + 4;
+        }
+
+        SetLeft(_blame, Math.Clamp(at.X - 8, 0, Math.Max(0, Bounds.Width - size.Width)));
+        SetTop(_blame, top);
+
+        // The author's picture (GitHub), like VS Code: initials until it arrives, and if it never does.
+        if (await _workbench.SourceControl.Blame.AvatarUrlAsync(details) is { } url
+            && await Services.ExtensionIcons.LoadAsync(url) is { } picture
+            && generation == _hoverGeneration)
+        {
+            _blame.SetAvatar(details, picture);
+        }
+    }
+
+    private async Task CopyAsync(string text)
+    {
+        if (TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+        {
+            await clipboard.SetTextAsync(text);
+            _workbench.StatusBar.Message = $"Copied {text[..Math.Min(7, text.Length)]}.";
+        }
+    }
+
     private void HideHover()
     {
         _hoverGeneration++;
         _hideHover.Stop();
         _hover.IsVisible = false;
+        _blame.IsVisible = false;
     }
 }

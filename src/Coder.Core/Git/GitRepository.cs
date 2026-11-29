@@ -303,6 +303,19 @@ public sealed partial class GitRepository
         return branches.OrderBy(b => b.IsRemote).ThenByDescending(b => b.IsCurrent).ThenBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 
+    /// <summary>A remote's fetch address ("origin" by default); null when there is no such remote.</summary>
+    public async Task<string?> RemoteUrlAsync(string remote = "origin", CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return (await RunAsync(["remote", "get-url", remote], cancellationToken)).Trim() is { Length: > 0 } url ? url : null;
+        }
+        catch (GitException)
+        {
+            return null;
+        }
+    }
+
     public async Task<IReadOnlyList<string>> ListRemotesAsync(CancellationToken cancellationToken = default) =>
         (await RunAsync(["remote"], cancellationToken)).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

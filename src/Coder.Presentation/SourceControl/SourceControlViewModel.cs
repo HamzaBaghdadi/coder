@@ -114,7 +114,40 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
     public string Message
     {
         get => _message;
-        private set => SetProperty(ref _message, value);
+        private set
+        {
+            if (SetProperty(ref _message, value))
+            {
+                MessageDetails = string.Empty; // a new message: details, if any, come with Report
+                IsMessageWarning = false;
+            }
+        }
+    }
+
+    private string _messageDetails = string.Empty;
+    private bool _isMessageWarning;
+
+    /// <summary>Git's own output behind <see cref="Message"/>, for "Show git output"; empty when there is none.</summary>
+    public string MessageDetails
+    {
+        get => _messageDetails;
+        private set => SetProperty(ref _messageDetails, value);
+    }
+
+    /// <summary>The message is a next step (conflicts to resolve), not a failure: shown in the warning color.</summary>
+    public bool IsMessageWarning
+    {
+        get => _isMessageWarning;
+        private set => SetProperty(ref _isMessageWarning, value);
+    }
+
+    /// <summary>Shows what a failed git command meant: a plain summary (conflicts as the next step), git's output kept as details.</summary>
+    private void Report(GitException exception, string? operation = null)
+    {
+        var outcome = GitOutput.Describe(exception.Message, operation);
+        Message = outcome.Summary;
+        MessageDetails = outcome.Details != outcome.Summary ? outcome.Details : string.Empty;
+        IsMessageWarning = outcome.IsConflict;
     }
 
     public bool IsBusy
@@ -311,7 +344,7 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception);
             return;
         }
 
@@ -392,7 +425,11 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
 
             _editors.OpenDiff(new DiffTabViewModel(change.Path, staged ? "HEAD" : "Index", original, staged ? "Index" : "Working Tree", modified));
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or GitException)
+        catch (GitException exception)
+        {
+            Report(exception);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             Message = exception.Message;
         }
@@ -446,7 +483,7 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception);
         }
     }
 
@@ -650,7 +687,7 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception, progress?.TrimEnd('…', '.'));
             return false;
         }
         finally

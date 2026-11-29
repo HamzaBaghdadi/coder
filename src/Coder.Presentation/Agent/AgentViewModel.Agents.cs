@@ -115,9 +115,11 @@ public sealed partial class AgentViewModel
     /// <summary>Sends the message to the picked agent and shows its turn.</summary>
     private async Task SendToAgentAsync(AgentServer agent, string text, IReadOnlyList<AgentAttachment> attachments)
     {
-        Items.Add(new UserMessageItem(text, attachments));
+        var sent = NewUserMessage(text, attachments, 0);
+        Items.Add(sent);
         OnPropertyChanged(nameof(HasMessages));
         SaveChat();
+        await TakeCheckpointAsync(sent); // before the agent touches a file: "fork code from here" goes back to this
         using var run = new CancellationTokenSource();
         _run = run;
         IsBusy = true;
@@ -125,7 +127,7 @@ public sealed partial class AgentViewModel
         try
         {
             var (client, session) = await EnsureAgentSessionAsync(agent, sending: true, run.Token);
-            var prompt = await BuildAgentPromptAsync(text, attachments, client.AcceptsImages, agent.Name);
+            var prompt = await BuildAgentPromptAsync(WithForkContext(text), attachments, client.AcceptsImages, agent.Name);
             var stop = await client.PromptAsync(session, prompt, run.Token);
             EndStreaming();
             switch (stop.Value)

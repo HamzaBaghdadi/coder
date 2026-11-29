@@ -189,11 +189,24 @@ public sealed partial class EditorView
 
     private void DrawText(DrawingContext context, int firstLine, int lastLine)
     {
+        var widest = _widestLine;
         for (var line = firstLine; line <= lastLine; line = NextLine(line))
         {
             var layout = LayoutOf(line);
             layout.Layout.Draw(context, new Point(LayoutLeft(layout), LineTop(line) + _metrics.TextTop));
-            _widestLine = Math.Max(_widestLine, layout.StartColumn * _metrics.CharWidth + layout.Width);
+
+            // A long line is shaped only where it shows, so its whole width comes from its text (tabs expanded).
+            var text = _editor!.Document.GetLineText(line);
+            var full = (text.Length > 4096 ? text.Length : DisplayIndex(text, text.Length)) * _metrics.CharWidth; // huge (minified) lines: estimated, not walked every frame
+            widest = Math.Max(widest, Math.Max(full, layout.StartColumn * _metrics.CharWidth + layout.Width));
+        }
+
+        if (widest > _widestLine + 0.5)
+        {
+            // Wider than the scroll viewer knows: tell it once drawing is done, so the horizontal scroll bar
+            // appears at once (it used to wait for something else, like a selection, to refresh it).
+            _widestLine = widest;
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => RaiseScrollInvalidated(EventArgs.Empty), Avalonia.Threading.DispatcherPriority.Render);
         }
     }
 

@@ -82,6 +82,13 @@ public sealed class CodeEditor : ScrollViewer
         remove => _view.HoverRequested -= value;
     }
 
+    /// <inheritdoc cref="EditorView.BlameHoverRequested"/>
+    public event EventHandler<(int Line, Rect Bounds)>? BlameHoverRequested
+    {
+        add => _view.BlameHoverRequested += value;
+        remove => _view.BlameHoverRequested -= value;
+    }
+
     /// <inheritdoc cref="EditorView.HoverEnded"/>
     public event EventHandler? HoverEnded
     {

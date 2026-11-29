@@ -163,6 +163,16 @@ Saving the file applies it, and language servers restart when their entries chan
 
 Servers are found on `PATH` and in the usual tool folders (`~/go/bin`, `~/.cargo/bin`, `~/.dotnet/tools`, npm's global folder). Adding a server is one line in `LanguageServerCatalog.cs`.
 
+## Coder Agent
+
+The chat in the secondary side bar (`Ctrl+Alt+I`) talks to your own AI providers (OpenAI-compatible, OpenRouter, Ollama…) or to coding agents that extensions bring (Claude Code, Codex). Chats are kept in the history.
+
+**Fork from a message**: just before each message goes out, Coder snapshots the open folder's files, in a hidden git repository under `agent/checkpoints` next to settings.json. Your project's own `.git` is never touched, and `.gitignore`, `node_modules` and build output are respected. Hover one of your messages and click the fork button under it:
+
+- **Fork conversation from here**: a new chat with everything before that message, and the message in the input to edit and send again. The original chat stays in the history. A coding agent starts a new session, so its first message carries the earlier conversation as context.
+- **Fork code from here**: the files go back to how they were before that message. Changed and deleted files come back, and files added since are removed. Coder asks first, and the notice it leaves has **Undo**.
+- **Fork code and conversation from here**: both.
+
 ## Source Control
 
 Open a folder inside a git repository, then press `Ctrl+Shift+G` or click the branch icon in the activity bar.
@@ -175,7 +185,7 @@ Open a folder inside a git repository, then press `Ctrl+Shift+G` or click the br
 - **Discarding asks first.** Deleting an untracked file can't be undone.
 - **Merge conflicts**: conflicted files are listed under Merge Changes, and while the merge is in progress the commit box starts with git's merge message. In the editor each conflict block is tinted (your side green, the incoming side blue, the common ancestor grey in diff3 style) and its `<<<<<<<` line has **Accept Current Change**, **Accept Incoming Change** and **Accept Both Changes**; each is one undo step. `Merge Conflict: Accept All Current / Incoming / Both` resolve the whole file and `Merge Conflict: Next / Previous Conflict` move between blocks. Staging a file marks it resolved, and Coder asks first if it still has conflict markers. `Git: Abort Merge` gives up the merge (after asking).
 - **Graph**: under the changes, the GRAPH section shows the history of the current branch and its upstream as a graph, like VS Code's Source Control Graph: each line of development keeps its lane and color, merges join them, and branch and tag names label their commits (the checked-out branch filled in). Hover a commit for its full message, author and date; click it to list the files it changed, and click a file to see that commit's change side by side. The splitter moves the line between changes and graph, and the header collapses it.
-- **Blame**: the caret's line shows who last changed it, faintly after its end (`You, 2 days ago • Fix the parser`), and the status bar shows the author and age with the commit in its tooltip. Blame runs on the editor's text, so lines you changed and haven't committed say so. `Git: Toggle Line Blame` hides or shows it (remembered).
+- **Blame**: the caret's line shows who last changed it, faintly after its end (`You, 2 days ago • Fix the parser`), and the status bar shows the author and age with the commit in its tooltip. Hover the faint text for a card like VS Code's: who, when, the commit's whole message and its hash, with Copy and **Show in Graph** (Source Control, that commit expanded). Blame runs on the editor's text, so lines you changed and haven't committed say so. `Git: Toggle Line Blame` hides or shows it (remembered).
 - **File history**: `Git: View File History` lists the commits that changed the active file (following renames); pick one to see what it changed.
 - **Explorer**: changed files take the same colors and letters, and folders with changes inside get a dot. The activity bar shows how many files changed.
 - **Branches**: click the branch in the status bar (or run `Git: Checkout to…`) to pick a branch. Type to filter, or type a new name and press Enter to create that branch from the current commit (spaces become dashes). Choosing a remote branch such as `origin/feature` checks it out as a local branch that tracks it.
@@ -185,6 +195,8 @@ Open a folder inside a git repository, then press `Ctrl+Shift+G` or click the br
 
 `Ctrl+Shift+X` (or the four-squares button in the activity bar) opens the Extensions view: what is installed, and color themes from the marketplace, popular first or matching your search. **Install** downloads the package, checks it against the SHA-256 the marketplace publishes, and unpacks it into `<user data>/extensions`; the theme picker then shows its themes to try at once. **Set Theme** and **Uninstall** are on installed rows. Two sources:
 
+- **Update All**: when extensions have newer versions, a button at the top of the view updates them all at once (each row also has its own **Update to vX**).
+- **Disable / Enable**: a disabled extension stays installed but does nothing. Its program stops, and its commands, views, agents, snippets, language servers and themes go away until you enable it again. Coder remembers this across restarts.
 - **Open VSX** (open-vsx.org), the open registry of VS Code extensions. Coder offers its color themes, which are data and work as they are. Coder never runs JavaScript or anything else from an extension. `"openVsx": false` in settings.json turns it off.
 - **Coder's own registry**: [github.com/HamzaBaghdadi/coder-extensions](https://github.com/HamzaBaghdadi/coder-extensions). Publishing is a pull request that adds an entry to its `index.json`; a check downloads the package and verifies it before review. It starts with **Coder Dusk**, a warm low-glare dark theme. `"extensionRegistry"` in settings.json points elsewhere (a mirror, a file) or, empty, turns it off.
 
@@ -207,6 +219,7 @@ Everything is stored in `%APPDATA%\Coder\settings.json` (or the platform equival
 |---|---|
 | `Ctrl+P` / `Ctrl+Shift+P` / `Ctrl+G` | Go to file / command palette / go to line |
 | `Ctrl+Alt+O`, `Ctrl+O`, `Ctrl+N`, `Ctrl+S`, `Ctrl+Shift+S`, `Ctrl+W` | Open folder, open file, new, save, save as, close |
+| `Ctrl+K S`, `Ctrl+K W` | Save all edited files, close all editors (as in VS Code: Ctrl+K, then the letter) |
 | `Ctrl+B`, `Ctrl+J`, `Ctrl+Alt+B`, `Ctrl+Tab` | Toggle side bar, panel, secondary side bar; next editor |
 | `Ctrl+,` | Settings (also in the cog menu: command palette, extensions, color theme, updates) |
 | `Ctrl+Shift+X` | Extensions |

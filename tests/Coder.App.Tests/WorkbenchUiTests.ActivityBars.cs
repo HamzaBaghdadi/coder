@@ -56,7 +56,7 @@ public sealed partial class WorkbenchUiTests
             Dispatcher.UIThread.RunJobs();
 
             // Dragging Explorer below Search reorders them, without opening or closing anything.
-            Assert.Equal(["explorer", "search", "scm", "extensions", "commandPalette"], primary.Order);
+            Assert.Equal(["explorer", "search", "scm", "extensions"], primary.Order);
             var sideBarVisible = workbench.IsSideBarVisible;
             var explorer = Button(window, "Explorer (Ctrl+Shift+E)");
             var search = Button(window, "Search (Ctrl+Shift+F)");
@@ -68,19 +68,19 @@ public sealed partial class WorkbenchUiTests
             window.MouseMove(to);
             window.MouseUp(to, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal(["search", "explorer", "scm", "extensions", "commandPalette"], primary.Order);
+            Assert.Equal(["search", "explorer", "scm", "extensions"], primary.Order);
             Assert.Equal(sideBarVisible, workbench.IsSideBarVisible); // the drag didn't click Explorer
-            Assert.Equal(["search", "explorer", "scm", "extensions", "commandPalette"], workbench.Settings.ActivityBarOrder);
+            Assert.Equal(["search", "explorer", "scm", "extensions"], workbench.Settings.ActivityBarOrder);
 
             // Alt+Down moves the focused icon; a new window keeps the order; Reset Order puts it back.
             search.Focus();
             window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.Alt);
-            Assert.Equal(["explorer", "search", "scm", "extensions", "commandPalette"], primary.Order);
+            Assert.Equal(["explorer", "search", "scm", "extensions"], primary.Order);
             primary.Move("extensions", 0);
             var again = new MainWindow(workbench) { Width = 1280, Height = 800 };
             Assert.Equal("extensions", again.GetLogicalDescendants().OfType<ActivityBar>().Single(b => !b.IsSecondary).Order[0]);
             primary.ResetOrder();
-            Assert.Equal(["explorer", "search", "scm", "extensions", "commandPalette"], primary.Order);
+            Assert.Equal(["explorer", "search", "scm", "extensions"], primary.Order);
             Assert.Empty(workbench.Settings.ActivityBarOrder);
         }
         finally

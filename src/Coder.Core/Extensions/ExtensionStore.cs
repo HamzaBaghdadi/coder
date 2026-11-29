@@ -61,6 +61,68 @@ public sealed class ExtensionStore(string folder, HttpClient http)
 
     public InstalledExtension? Find(string id) => Installed().FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
 
+    // Disabling -----------------------------------------------------------------------------------
+
+    private HashSet<string>? _disabled;
+
+    private string DisabledFile => Path.Combine(folder, ".disabled.json");
+
+    /// <summary>Installed extensions that are turned on: what runs, completes, colors and contributes.</summary>
+    public IReadOnlyList<InstalledExtension> Enabled() => [.. Installed().Where(e => !IsDisabled(e.Id))];
+
+    /// <summary>Whether an extension is turned off (it stays installed, with its files and settings).</summary>
+    public bool IsDisabled(string id) => Disabled().Contains(id);
+
+    /// <summary>Whether a folder in the extensions folder belongs to a disabled extension (for readers that scan folders, like the theme list).</summary>
+    public bool IsDisabledFolder(string path)
+    {
+        var name = Path.GetFileName(path.TrimEnd('\\', '/'));
+        return Disabled().Any(id => name.StartsWith(id + "-", StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Turns an extension off or on again; remembered across restarts. Raises <see cref="Changed"/>.</summary>
+    public void SetEnabled(string id, bool enabled)
+    {
+        var disabled = Disabled();
+        if (enabled ? !disabled.Remove(id) : !disabled.Add(id))
+        {
+            return; // already so
+        }
+
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(DisabledFile, JsonSerializer.Serialize(disabled.Order(StringComparer.OrdinalIgnoreCase).ToList()));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            throw new ExtensionException($"Coder couldn't remember that change: {exception.Message}", exception);
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    private HashSet<string> Disabled()
+    {
+        if (_disabled is null)
+        {
+            _disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (File.Exists(DisabledFile) && JsonSerializer.Deserialize<List<string>>(File.ReadAllText(DisabledFile)) is { } ids)
+                {
+                    _disabled.UnionWith(ids);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // unreadable: everything stays on
+            }
+        }
+
+        return _disabled;
+    }
+
     /// <summary>Downloads, verifies and installs; an older version of the same extension is replaced.</summary>
     /// <exception cref="ExtensionException">Anything that went wrong, said plainly.</exception>
     public async Task<InstalledExtension> InstallAsync(ExtensionListing listing, CancellationToken cancellationToken = default)

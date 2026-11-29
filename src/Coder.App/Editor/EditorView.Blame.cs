@@ -16,6 +16,18 @@ public sealed partial class EditorView
     private Func<int, string?> _blame = _ => null;
     private (string Text, double FontSize, TextLayout Layout)? _blameLayout;
 
+    /// <summary>Where the annotation was last drawn (view coordinates) and for which line; null when none shows.</summary>
+    private (Rect Bounds, int Line)? _blameArea;
+
+    private Avalonia.Threading.DispatcherTimer? _blameHoverTimer;
+    private bool _isOverBlame;
+
+    /// <summary>For tests: where the inline blame was last drawn.</summary>
+    internal Rect? BlameBounds => _blameArea?.Bounds;
+
+    /// <summary>The pointer rested on the inline blame: show its card (the line, and where the annotation is, in view coordinates).</summary>
+    public event EventHandler<(int Line, Rect Bounds)>? BlameHoverRequested;
+
     /// <summary>The annotation for a line, or null (read on every repaint).</summary>
     public void SetBlameSource(Func<int, string?> blame)
     {
@@ -32,6 +44,7 @@ public sealed partial class EditorView
     {
         if (ShownBlame is not { } text)
         {
+            _blameArea = null;
             return;
         }
 
@@ -49,5 +62,41 @@ public sealed partial class EditorView
         {
             cached.Layout.Draw(context, new Point(x, y));
         }
+
+        _blameArea = (new Rect(x, LineTop(line), cached.Layout.WidthIncludingTrailingWhitespace, _metrics.LineHeight), line);
+    }
+
+    /// <summary>
+    /// Over the annotation, the pointer starts the blame card (after the same short pause as other hovers);
+    /// returns true while it's there, so the word hover stays out of the way.
+    /// </summary>
+    private bool TrackBlameHover(Point position)
+    {
+        var over = _blameArea is { } area && area.Bounds.Contains(position);
+        if (over == _isOverBlame)
+        {
+            return over;
+        }
+
+        _isOverBlame = over;
+        if (!over)
+        {
+            _blameHoverTimer?.Stop();
+            HoverEnded?.Invoke(this, EventArgs.Empty); // the card goes after its grace period, unless the pointer moves onto it
+            return false;
+        }
+
+        EndHover();
+        _blameHoverTimer ??= new Avalonia.Threading.DispatcherTimer(HoverDelay, Avalonia.Threading.DispatcherPriority.Input, (_, _) =>
+        {
+            _blameHoverTimer!.Stop();
+            if (_isOverBlame && _blameArea is { } shown)
+            {
+                BlameHoverRequested?.Invoke(this, (shown.Line, shown.Bounds));
+            }
+        });
+        _blameHoverTimer.Stop();
+        _blameHoverTimer.Start();
+        return true;
     }
 }

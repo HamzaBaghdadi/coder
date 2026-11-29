@@ -130,6 +130,11 @@ public sealed partial class EditorView
     /// <summary>Restarts the rest timer when the pointer moves onto a different word.</summary>
     private void TrackHover(Point position)
     {
+        if (_dragUnit is null && TrackBlameHover(position))
+        {
+            return; // over the inline blame: its own card
+        }
+
         if (_editor is null || _dragUnit is not null || position.X < GutterWidth)
         {
             EndHover();
@@ -174,6 +179,12 @@ public sealed partial class EditorView
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
+        if (_isOverBlame)
+        {
+            _isOverBlame = false;
+            _blameHoverTimer?.Stop();
+        }
+
         EndHover();
         MinimapPointerExited();
         StickyPointerExited();

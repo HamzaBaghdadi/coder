@@ -489,10 +489,26 @@ public sealed class AgentView : DockPanel, IPathDropTarget
 
     private Control EmptyState() => _agent.IsLockedToAgent ? AgentEmptyState() : ModelEmptyState();
 
+    private static async Task LoadAgentIconAsync(Border frame, string path)
+    {
+        if (await Services.ExtensionIcons.LoadAsync(path) is { } bitmap)
+        {
+            frame.Child = new Image { Source = bitmap, Width = 44, Height = 44 };
+        }
+    }
+
     /// <summary>An agent's own chat with no messages: what it is, and its recent chats to pick up again.</summary>
     private Control AgentEmptyState()
     {
         var name = _agent.Options.Title;
+
+        // The agent's own icon (its extension's), like the extension's page shows; the sparkle only when it has none.
+        var mark = new Border { Width = 44, Height = 44, HorizontalAlignment = HorizontalAlignment.Center, Child = new Icon(Icons.Sparkle, 36) { Foreground = Palette.AccentBright, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+        if (_agent.Options.IconPath is { } iconPath)
+        {
+            _ = LoadAgentIconAsync(mark, iconPath);
+        }
+
         return new StackPanel
         {
             Classes = { "agent-empty" },
@@ -501,7 +517,7 @@ public sealed class AgentView : DockPanel, IPathDropTarget
             VerticalAlignment = VerticalAlignment.Center,
             Children =
             {
-                new Icon(Icons.Sparkle, 36) { Foreground = Palette.AccentBright, HorizontalAlignment = HorizontalAlignment.Center },
+                mark,
                 new TextBlock { Text = name, Classes = { "title" }, HorizontalAlignment = HorizontalAlignment.Center },
                 new TextBlock
                 {

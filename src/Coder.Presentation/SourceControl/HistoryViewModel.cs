@@ -150,6 +150,46 @@ public sealed class HistoryViewModel : ObservableObject
         Rebuild();
     }
 
+    /// <summary>Raised when a commit was revealed: the view scrolls to it.</summary>
+    public event EventHandler<HistoryCommitRow>? Revealed;
+
+    /// <summary>
+    /// "Show in Graph" (from the blame card): opens the graph, loads older pages until the commit is there
+    /// (a few hundred commits at most), expands it and scrolls to it. False when it isn't in the history.
+    /// </summary>
+    public async Task<bool> RevealAsync(string hash)
+    {
+        const int MaxCommits = 2000;
+        if (!IsExpanded)
+        {
+            _isExpanded = true;
+            OnPropertyChanged(nameof(IsExpanded));
+        }
+
+        await RefreshAsync();
+        while (true)
+        {
+            if (Rows.OfType<HistoryCommitRow>().FirstOrDefault(r => r.Commit.Hash == hash) is { } row)
+            {
+                if (!row.IsExpanded)
+                {
+                    await ToggleAsync(row);
+                    row = Rows.OfType<HistoryCommitRow>().First(r => r.Commit.Hash == hash);
+                }
+
+                Revealed?.Invoke(this, row);
+                return true;
+            }
+
+            if (!_hasMore || _commits.Count >= MaxCommits)
+            {
+                return false;
+            }
+
+            await LoadMoreAsync();
+        }
+    }
+
     /// <summary>Opens or closes a commit's list of changed files.</summary>
     public async Task ToggleAsync(HistoryCommitRow row)
     {

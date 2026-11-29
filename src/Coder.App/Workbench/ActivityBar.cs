@@ -65,7 +65,7 @@ public sealed class ActivityBar : Border
         WithBadge(scm, Badge(workbench.SourceControl, nameof(workbench.SourceControl.ChangeCount), () => workbench.SourceControl.ChangeCount));
         var extensions = ViewItem(workbench, "extensions", SideBarView.Extensions, Icons.Extensions, "Extensions (Ctrl+Shift+X)");
         WithBadge(extensions, Badge(workbench.Extensions, nameof(workbench.Extensions.UpdateCount), () => workbench.Extensions.UpdateCount));
-        AddItem("commandPalette", Glyph(Icons.Command), "Command Palette (Ctrl+Shift+P)", workbench.Commands.ToCommand(CommandIds.CommandPalette), isActive: null, watch: null);
+        // The command palette lives on Ctrl+Shift+P and in the title bar (search box, cog menu), not here.
     }
 
     /// <summary>The secondary side bar's bar: Coder Agent, then each view an extension adds (added and removed live).</summary>

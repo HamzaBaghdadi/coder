@@ -48,8 +48,24 @@ public sealed class StatusBarView : Border
         Avalonia.Automation.AutomationProperties.SetName(problems, "Problems");
         ToolTip.SetTip(problems, "Problems (Ctrl+Shift+M)");
 
-        var message = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Foreground = Palette.TextPrimary }
-            .Bind(TextBlock.TextProperty, status, x => x.Message);
+        // A message takes only the room left between the left items and the facts: one line, cut with "…"
+        // (a long error must never push the rest of the bar away); the whole text is in its tooltip.
+        var message = new TextBlock
+        {
+            VerticalAlignment = VerticalAlignment.Center,
+            Foreground = Palette.TextPrimary,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            MaxLines = 1,
+            Margin = new Thickness(Spacing.S, 0, Spacing.L, 0),
+        }.Bind(TextBlock.TextProperty, status, x => x.Message, text => OneLine(text));
+        status.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(status.Message))
+            {
+                ToolTip.SetTip(message, string.IsNullOrWhiteSpace(status.Message) ? null : FullTip(status.Message));
+            }
+        };
 
         var facts = new StackPanel
         {
@@ -59,7 +75,9 @@ public sealed class StatusBarView : Border
             {
                 Blame(workbench.SourceControl.Blame),
                 InlineSuggestions(workbench),
-                new TextBlock { VerticalAlignment = VerticalAlignment.Center }.Bind(TextBlock.TextProperty, languages, x => x.StatusText),
+                new TextBlock { VerticalAlignment = VerticalAlignment.Center, MaxWidth = 320, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, MaxLines = 1 }
+                    .Bind(TextBlock.TextProperty, languages, x => x.StatusText, text => OneLine(text))
+                    .Bind(ToolTip.TipProperty, languages, x => x.StatusText, text => string.IsNullOrWhiteSpace(text) ? null : FullTip(text)),
                 Fact(status, x => x.CursorText),
                 Fact(status, x => x.IndentText),
                 Fact(status, x => x.EncodingText),
@@ -75,10 +93,19 @@ public sealed class StatusBarView : Border
             {
                 UpdatePill(workbench).Dock(Dock.Right),
                 facts.Dock(Dock.Right),
-                new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.S, Children = { Branch(workbench), problems, message } },
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.S, Children = { Branch(workbench), problems } }.Dock(Dock.Left),
+                message, // fills what is left, and no more
             },
         };
     }
+
+    /// <summary>The whole text for a tooltip, wrapped (never cut with "…" like the one-line text it explains).</summary>
+    internal static TextBlock FullTip(string text) =>
+        new() { Text = text, TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None, MaxWidth = 520 };
+
+    /// <summary>A message on one line: line breaks and runs of spaces become single spaces.</summary>
+    internal static string OneLine(string? text) =>
+        string.IsNullOrEmpty(text) ? string.Empty : string.Join(' ', text.Split((char[])['\r', '\n', '\t', ' '], StringSplitOptions.RemoveEmptyEntries));
 
     /// <summary>Once a new version is downloaded: "Restart to Update" in the accent color. Nothing before that.</summary>
     private static FlatButton UpdatePill(WorkbenchViewModel workbench)

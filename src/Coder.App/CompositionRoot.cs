@@ -43,7 +43,7 @@ public static class CompositionRoot
         // VS Code's themes, themes from extensions installed in Coder (they win), and loose theme files in "themes".
         var extensions = new ExtensionStore(Path.Combine(dataFolder, "extensions"), Http);
         var themesFolder = Path.Combine(dataFolder, "themes");
-        var themes = new ThemeCatalog([.. VsCodeThemeCatalog.DefaultExtensionFolders(), extensions.Folder], themesFolder);
+        var themes = new ThemeCatalog([.. VsCodeThemeCatalog.DefaultExtensionFolders(), extensions.Folder], themesFolder, extensions.IsDisabledFolder);
         var userSettings = settings.Load();
         List<IExtensionSource> sources = []; // in this order in the results: Coder's own registry first
         if (userSettings.ExtensionRegistry is { Length: > 0 } registry)
@@ -64,11 +64,14 @@ public static class CompositionRoot
         workbench.EnableAgent(new AgentServices(AgentHttp, new DpapiApiKeyStore(Path.Combine(dataFolder, "agent", "api-keys.bin")), new ShellCommandRunner())
         {
             History = new Coder.Core.Ai.ChatHistoryStore(Path.Combine(dataFolder, "agent", "chats")),
+            // "Fork code from a message": snapshots of the open folder before each message, in "agent/checkpoints".
+            Checkpoints = new Coder.Core.Git.WorkspaceCheckpoints(Path.Combine(dataFolder, "agent", "checkpoints")),
         });
         ThemeManager.Follow(workbench, themes); // before the window is built, so it opens in the right colors
         window = new MainWindow(workbench);
         CrashReporter.Install(message => workbench.StatusBar.Message = message);
         workbench.Updates.StartBackgroundChecks(); // quietly, after start-up; offers a restart when a new version is ready
+        workbench.SourceControl.Blame.Avatars = new Coder.Core.Git.CommitAvatars(Http); // authors' pictures in the blame card (GitHub)
 
         // Settings Sync: the GitHub token is encrypted with DPAPI next to settings.json, never inside it.
         var syncFolder = Path.Combine(dataFolder, "sync");

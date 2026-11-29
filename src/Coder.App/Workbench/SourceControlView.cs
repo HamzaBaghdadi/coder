@@ -86,9 +86,7 @@ public sealed class SourceControlView : DockPanel
         };
         AutomationProperties.SetName(commit, sourceControl.PrimaryActionText);
 
-        var error = new TextBlock { Foreground = Palette.Danger, TextWrapping = TextWrapping.Wrap, FontSize = Typography.SmallSize }
-            .Bind(TextBlock.TextProperty, sourceControl, x => x.Message)
-            .Bind(IsVisibleProperty, sourceControl, x => x.Message, text => text.Length > 0);
+        var error = MessageBlock(sourceControl);
 
         var changes = new ListBox
         {
@@ -196,6 +194,47 @@ public sealed class SourceControlView : DockPanel
     /// The changes above the GRAPH section, sharing the height (a splitter moves the line between them).
     /// A collapsed graph shrinks to its header at the bottom.
     /// </summary>
+    /// <summary>
+    /// What happened, said plainly: conflicts in the warning color (they're the next step, not a failure),
+    /// failures in red. Git's own output stays out of the way behind "Show git output".
+    /// </summary>
+    private static Control MessageBlock(SourceControlViewModel sourceControl)
+    {
+        var text = new SelectableTextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Typography.SmallSize }
+            .Bind(TextBlock.TextProperty, sourceControl, x => x.Message)
+            .Bind(TextBlock.ForegroundProperty, sourceControl, x => x.IsMessageWarning, warning => warning ? Palette.Warning : Palette.Danger);
+        var details = new SelectableTextBlock { FontFamily = Typography.Code, FontSize = Typography.CaptionSize, Foreground = Palette.TextSecondary, TextWrapping = TextWrapping.Wrap }
+            .Bind(TextBlock.TextProperty, sourceControl, x => x.MessageDetails);
+        var detailsBox = new Border
+        {
+            IsVisible = false,
+            Background = Palette.EditorBackground,
+            BorderBrush = Palette.Border,
+            BorderThickness = new Thickness(1),
+            CornerRadius = Spacing.RadiusMedium,
+            Padding = new Thickness(Spacing.S),
+            Child = new ScrollViewer { MaxHeight = 160, Content = details },
+        };
+        var toggle = new FlatButton { Content = "Show git output", Padding = new Thickness(4, 1), FontSize = Typography.CaptionSize, HorizontalAlignment = HorizontalAlignment.Left }
+            .Bind(IsVisibleProperty, sourceControl, x => x.MessageDetails, d => d.Length > 0);
+        toggle.Click += (_, _) =>
+        {
+            detailsBox.IsVisible = !detailsBox.IsVisible;
+            toggle.Content = detailsBox.IsVisible ? "Hide git output" : "Show git output";
+        };
+        sourceControl.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SourceControlViewModel.MessageDetails))
+            {
+                detailsBox.IsVisible = false; // a new message starts folded
+                toggle.Content = "Show git output";
+            }
+        };
+        AutomationProperties.SetName(toggle, "Show git output");
+        return new StackPanel { Spacing = Spacing.XS, Children = { text, toggle, detailsBox } }
+            .Bind(IsVisibleProperty, sourceControl, x => x.Message, m => m.Length > 0);
+    }
+
     private static Grid ChangesAndHistory(Control changes, HistoryView history, HistoryViewModel model)
     {
         var grid = new Grid { RowDefinitions = new RowDefinitions("*,Auto,*") };

@@ -51,6 +51,9 @@ public sealed record AgentChatOptions(string Scope, string Title)
 
     /// <summary>The only agent this chat talks to (an extension's agent view); null for Coder Agent, which picks.</summary>
     public string? AgentId { get; init; }
+
+    /// <summary>The agent's own icon (its extension's), shown when the chat is empty; null shows Coder's sparkle.</summary>
+    public string? IconPath { get; init; }
 }
 
 /// <summary>
@@ -176,6 +179,8 @@ public sealed partial class AgentViewModel
         _conversation.Clear();
         ResetAgentSession();
         Attachments.Clear();
+        _forkContext = null;
+        _forkTitle = null;
         Notice = null;
         Usage = string.Empty;
 
@@ -229,7 +234,8 @@ public sealed partial class AgentViewModel
 
         _chatId = ChatHistoryStore.NewId();
         _chatCreated = DateTimeOffset.Now;
-        ChatTitle = ChatHistoryStore.TitleFrom(firstMessage.Length > 0 ? firstMessage : string.Join(", ", attachments.Select(a => a.Name)));
+        ChatTitle = _forkTitle ?? ChatHistoryStore.TitleFrom(firstMessage.Length > 0 ? firstMessage : string.Join(", ", attachments.Select(a => a.Name)));
+        _forkTitle = null;
         OnPropertyChanged(nameof(ChatId));
     }
 
@@ -269,6 +275,8 @@ public sealed partial class AgentViewModel
         {
             Attachments = user.Attachments.Count == 0 ? null
                 : [.. user.Attachments.Select(a => new SavedAttachment(a.Kind.ToString().ToLowerInvariant(), a.Name, a.Path) { StartLine = a.StartLine, EndLine = a.EndLine })],
+            Checkpoint = user.Checkpoint,
+            ConversationIndex = user.ConversationIndex,
         },
         AssistantMessageItem assistant when assistant.Text.Length > 0 || assistant.HasReasoning =>
             new SavedChatEntry("assistant", assistant.Text) { Reasoning = assistant.HasReasoning ? assistant.Reasoning : null },
@@ -295,7 +303,7 @@ public sealed partial class AgentViewModel
                     StartLine = a.StartLine,
                     EndLine = a.EndLine,
                 }).ToList();
-                return new UserMessageItem(entry.Text, attachments);
+                return NewUserMessage(entry.Text, attachments, entry.ConversationIndex ?? 0, entry.Checkpoint);
             case "assistant":
                 var message = new AssistantMessageItem { Author = Author };
                 if (entry.Reasoning is { Length: > 0 } reasoning)

@@ -103,7 +103,7 @@ public sealed partial class SourceControlViewModel
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception);
             return [];
         }
     }
@@ -138,7 +138,7 @@ public sealed partial class SourceControlViewModel
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception);
             return [];
         }
     }
@@ -161,7 +161,7 @@ public sealed partial class SourceControlViewModel
         }
         catch (GitException exception)
         {
-            Message = exception.Message;
+            Report(exception);
             return [];
         }
     }

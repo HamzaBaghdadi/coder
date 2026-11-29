@@ -121,11 +121,12 @@ public sealed class ExtensionDetailsView : DockPanel
                     .Bind(IsEnabledProperty, item, x => x.IsBusy, busy => !busy));
             }
 
-            if (item.HasThemes)
+            if (item.HasThemes && !item.IsDisabled)
             {
                 actions.Children.Add(ExtensionsView.Action("Set Theme", $"Set Theme: {item.DisplayName}", item.SetTheme, primary: !item.HasUpdate));
             }
 
+            actions.Children.Add(ExtensionsView.Action(item.IsDisabled ? "Enable" : "Disable", $"{(item.IsDisabled ? "Enable" : "Disable")} {item.DisplayName}", item.ToggleEnabled, primary: item.IsDisabled));
             actions.Children.Add(ExtensionsView.Action("Uninstall", $"Uninstall {item.DisplayName}", item.Uninstall, primary: false));
             if (item.HasUpdate)
             {

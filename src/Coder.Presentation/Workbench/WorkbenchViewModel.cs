@@ -280,7 +280,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         }
 
         return view.Chat ??= new Coder.Presentation.Agent.AgentViewModel(_agentServices, _agentWorkspace, Settings,
-            new Coder.Presentation.Agent.AgentChatOptions(view.Id, view.Title) { AgentId = agentId });
+            new Coder.Presentation.Agent.AgentChatOptions(view.Id, view.Title) { AgentId = agentId, IconPath = view.IconPath });
     }
 
     /// <summary>The chat the user sees: an agent view's when it is the side bar's tab, else Coder Agent.</summary>
@@ -342,6 +342,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             Palette)
         {
             AgentServers = AgentServers,
+            Confirm = _dialogs.ConfirmAsync,
         };
         _agentServices = services;
         _agentWorkspace = workspace;
@@ -1155,6 +1156,16 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         ShowSideBarView(view);
     }
 
+    /// <summary>The blame card's "Show in Graph": Source Control, with the commit expanded in the graph.</summary>
+    public async Task ShowCommitInGraphAsync(string hash)
+    {
+        ShowSideBarView(SideBarView.SourceControl);
+        if (!await SourceControl.History.RevealAsync(hash))
+        {
+            StatusBar.Message = "That commit isn't in the graph (it may be on another branch, or too far back).";
+        }
+    }
+
     public void ShowSideBarView(SideBarView view)
     {
         ActiveSideBarView = view;
@@ -1604,6 +1615,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.NewFile, "File", "New Text File", "Ctrl+N", Editors.NewUntitled);
         Register(CommandIds.Save, "File", "Save", "Ctrl+S", () => SaveActiveAsync(chooseLocation: false));
         Register(CommandIds.SaveAs, "File", "Save As…", "Ctrl+Shift+S", () => SaveActiveAsync(chooseLocation: true));
+        Register(CommandIds.SaveAll, "File", "Save All", "Ctrl+K S", SaveAllAsync);
+        Register(CommandIds.CloseAllEditors, "View", "Close All Editors", "Ctrl+K W", async () => await Editors.CloseAllAsync());
         Register(CommandIds.CloseEditor, "View", "Close Editor", "Ctrl+W", async () =>
         {
             if (Editors.ActiveTab is { } tab)
@@ -1772,6 +1785,31 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         {
             StatusBar.Message = $"Saved {tab.Title}";
         }
+    }
+
+    /// <summary>
+    /// "Save All" (Ctrl+K, then S): every edited file that has a place on disk. Untitled ones are left for you
+    /// (no string of Save As dialogs); the status bar says what was saved and what wasn't.
+    /// </summary>
+    public async Task SaveAllAsync()
+    {
+        var dirty = Editors.Tabs.OfType<EditorTabViewModel>().Where(t => t.IsDirty).ToList();
+        var saved = 0;
+        foreach (var tab in dirty.Where(t => t.FilePath is not null))
+        {
+            if (await Editors.SaveAsync(tab))
+            {
+                saved++;
+            }
+        }
+
+        var untitled = dirty.Count(t => t.FilePath is null);
+        StatusBar.Message = (saved, untitled) switch
+        {
+            (0, 0) => "Nothing to save.",
+            (_, 0) => saved == 1 ? "Saved 1 file." : $"Saved {saved} files.",
+            _ => $"Saved {saved} {(saved == 1 ? "file" : "files")}; {untitled} untitled {(untitled == 1 ? "file needs" : "files need")} Save As (Ctrl+Shift+S).",
+        };
     }
 
     /// <summary>File errors become a status message instead of crashing the app.</summary>

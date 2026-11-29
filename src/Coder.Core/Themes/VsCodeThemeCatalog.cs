@@ -25,7 +25,8 @@ public static class VsCodeThemeCatalog
     /// with a package.json that contributes themes) and in <paramref name="themesFolder"/>. Unreadable
     /// extensions are skipped. When an extension is installed in several versions, the newest folder wins.
     /// </summary>
-    public static IReadOnlyList<VsCodeThemeEntry> Discover(IEnumerable<string> extensionFolders, string? themesFolder)
+    /// <param name="skip">Extension folders to leave out (those of disabled extensions).</param>
+    public static IReadOnlyList<VsCodeThemeEntry> Discover(IEnumerable<string> extensionFolders, string? themesFolder, Func<string, bool>? skip = null)
     {
         var entries = new Dictionary<string, VsCodeThemeEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var root in extensionFolders.Where(Directory.Exists))
@@ -33,7 +34,7 @@ public static class VsCodeThemeCatalog
             IEnumerable<string> extensions;
             try
             {
-                extensions = Directory.EnumerateDirectories(root).Order(StringComparer.OrdinalIgnoreCase).ToList();
+                extensions = Directory.EnumerateDirectories(root).Where(d => skip?.Invoke(d) != true).Order(StringComparer.OrdinalIgnoreCase).ToList();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
