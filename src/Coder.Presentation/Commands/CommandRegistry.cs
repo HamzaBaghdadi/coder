@@ -97,6 +97,7 @@ public static class CommandIds
     public const string InstallShellCommand = "workbench.action.installCommandLine";
     public const string UninstallShellCommand = "workbench.action.uninstallCommandLine";
     public const string ConfigureShellIntegration = "workbench.action.configureWindowsIntegration";
+    public const string OrganizeImports = "editor.action.organizeImports";
     public const string ShowRunAndDebug = "workbench.view.debug";
     public const string ShowDebugConsole = "workbench.debug.action.toggleRepl";
     public const string StartDebugging = "workbench.action.debug.start";

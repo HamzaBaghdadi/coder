@@ -65,10 +65,14 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         _editors = editors;
         _dialogs = dialogs;
         _openFile = openFile;
-        _refreshTimer = new Timer(_ => Post(() => _ = RefreshAsync()));
-        _quickDiff = new QuickDiff(editors, () => _repository);
+        _refreshTimer = new Timer(_ => Post(() =>
+        {
+            _ = RefreshAsync();
+            _ = RefreshSummariesAsync(); // the folder's other repositories
+        }));
+        _quickDiff = new QuickDiff(editors, RepositoryFor);
         History = new HistoryViewModel(() => _repository, () => _status, editors);
-        Blame = new BlameViewModel(editors, () => _repository);
+        Blame = new BlameViewModel(editors, RepositoryFor);
 
         explorer.PropertyChanged += (_, e) =>
         {
@@ -79,6 +83,13 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
         };
         explorer.Rows.CollectionChanged += OnExplorerRowsChanged;
         editors.Saved += (_, _) => ScheduleRefresh();
+        editors.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(EditorGroupViewModel.ActiveTab))
+            {
+                FollowActiveFile();
+            }
+        };
         OpenRepository(explorer.RootPath);
     }
 
@@ -504,11 +515,36 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
 
     // Repository and status ---------------------------------------------------------------------
 
+    /// <summary>
+    /// A folder was opened: the repository it is in is used at once; repositories inside it are found in the
+    /// background and listed with it (<see cref="Repositories"/>), and when it isn't in one, one of them is used.
+    /// </summary>
     private void OpenRepository(string? folder)
     {
         _watcher?.Dispose();
         _watcher = null;
-        _repository = folder is not null && GitRepository.IsGitInstalled ? GitRepository.Open(folder) : null;
+        _scan++;
+        Repositories.Clear();
+        var enclosing = folder is not null && GitRepository.IsGitInstalled ? GitRepository.Open(folder) : null;
+        if (enclosing is not null)
+        {
+            Repositories.Add(new RepositoryItem(enclosing) { IsSelected = true });
+        }
+
+        OnPropertyChanged(nameof(HasSeveralRepositories));
+        OnPropertyChanged(nameof(SelectedRepository));
+        UseRepository(enclosing);
+        if (folder is not null && GitRepository.IsGitInstalled)
+        {
+            Watch(enclosing?.Root ?? folder); // every repository of the folder is under it
+            _ = ScanRepositoriesAsync(folder);
+        }
+    }
+
+    /// <summary>Works on <paramref name="repository"/>: its changes, history and sync (null: none).</summary>
+    private void UseRepository(GitRepository? repository)
+    {
+        _repository = repository;
         _status = null;
         Rows.Clear();
         History.Reset();
@@ -522,7 +558,6 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
             return;
         }
 
-        Watch(_repository.Root);
         _ = RefreshAsync();
     }
 
@@ -552,9 +587,21 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
     }
 
     /// <summary>Inside .git only the index, HEAD and refs matter; objects, logs and lock files churn constantly.</summary>
-    private static bool IsRelevant(string root, string path)
+    internal static bool IsRelevant(string root, string path)
     {
         var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+
+        // A nested repository's ".git" counts the same as the top one's ("web/.git/index" is "web"'s index).
+        var nested = relative.IndexOf("/.git/", StringComparison.Ordinal);
+        if (nested >= 0)
+        {
+            relative = relative[(nested + 1)..];
+        }
+        else if (relative.EndsWith("/.git", StringComparison.Ordinal))
+        {
+            relative = ".git";
+        }
+
         if (!relative.StartsWith(".git/", StringComparison.Ordinal) && relative != ".git")
         {
             return true;
@@ -575,6 +622,7 @@ public sealed partial class SourceControlViewModel : ObservableObject, IDisposab
     private void Apply(GitStatus status)
     {
         _status = status;
+        SelectedRepository?.Show(status);
         RebuildRows(status);
         OnPropertyChanged(nameof(BranchText));
         OnPropertyChanged(nameof(SyncText));

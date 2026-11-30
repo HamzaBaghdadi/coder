@@ -171,7 +171,7 @@ public static class Languages
         new()
         {
             Id = "html", DisplayName = "HTML", FileExtensions = [".html", ".htm", ".xhtml"], IconColor = "#FB923C",
-            BlockComment = ("<!--", "-->"), ExtraIdentifierChars = "_-", Brackets = "<>", MarkupTags = true,
+            BlockComment = ("<!--", "-->"), ExtraIdentifierChars = "_-", Brackets = "<>", MarkupTags = true, TemplateSyntax = true,
         },
         new()
         {

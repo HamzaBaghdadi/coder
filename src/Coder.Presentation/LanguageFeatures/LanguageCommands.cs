@@ -22,7 +22,7 @@ public sealed class LanguageCommands(
     /// <summary>F2: asks for the new name (pre-filled with the current one), then renames everywhere.</summary>
     public void Rename()
     {
-        if (editors.ActiveEditor is not { } tab || !CheckSupport(tab, c => c.HasRename, "renaming"))
+        if (editors.ActiveEditor is not { } tab || !CheckSupport(tab, c => c.HasRename, "renaming", withCompanions: true))
         {
             return;
         }
@@ -81,6 +81,28 @@ public sealed class LanguageCommands(
             .Select(action => new PaletteItem(action.Title, KindLabel(action.Kind), action.IsPreferred ? "preferred" : null, () => RunAsync(tab, action)))
             .ToList();
         palette.Pick(PickProvider.FromList("Choose a fix or refactoring", items));
+    }
+
+    /// <summary>
+    /// Shift+Alt+O: sorts the file's imports and removes the unused ones, as its language server does it
+    /// (TypeScript and JavaScript, C#, and others that offer <c>source.organizeImports</c>).
+    /// </summary>
+    public async Task OrganizeImportsAsync()
+    {
+        if (editors.ActiveEditor is not { } tab || !CheckSupport(tab, c => c.HasCodeActions, "organizing imports", withCompanions: true))
+        {
+            return;
+        }
+
+        var before = tab.Document.Version;
+        if (await languages.SourceActionAsync(tab, "source.organizeImports", CancellationToken.None) is not { } action)
+        {
+            notify($"The {tab.Language.DisplayName} language server can't organize imports.");
+            return;
+        }
+
+        await RunAsync(tab, action);
+        notify(tab.Document.Version == before && action.Edit is not null ? "Imports are already organized." : "Organized imports.");
     }
 
     /// <summary>Shift+Alt+F: formats the whole document with the language server, as one undo step.</summary>
@@ -146,9 +168,10 @@ public sealed class LanguageCommands(
         }
     }
 
-    private bool CheckSupport(EditorTabViewModel tab, Func<ServerCapabilities, bool> feature, string what)
+    /// <param name="withCompanions">The request also goes to the companion servers (Angular's in a template), so they count.</param>
+    private bool CheckSupport(EditorTabViewModel tab, Func<ServerCapabilities, bool> feature, string what, bool withCompanions = false)
     {
-        if (languages.Supports(tab, feature))
+        if (withCompanions ? languages.SupportsWithCompanions(tab, feature) : languages.Supports(tab, feature))
         {
             return true;
         }

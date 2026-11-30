@@ -183,14 +183,9 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
     /// <summary>Where the symbol at <paramref name="offset"/> is defined, or null when unknown.</summary>
     public async Task<Location?> FindDefinitionAsync(EditorTabViewModel tab, int offset, CancellationToken cancellationToken)
     {
-        if (ReadyDocument(tab) is not { } document || !document.Session.Client!.Capabilities.HasDefinition)
-        {
-            return null;
-        }
-
-        Flush(document);
         var position = tab.Document.GetPosition(offset);
-        var locations = await Safely(() => document.Session.Client.DefinitionAsync(document.Path, position, cancellationToken));
+        var locations = await RequestWithCompanionsAsync(tab, c => c.HasDefinition,
+            (client, path) => client.DefinitionAsync(path, position, cancellationToken), list => list is { Count: > 0 });
         return locations is { Count: > 0 } ? locations[0] : null;
     }
 
@@ -203,10 +198,12 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         ReadyDocument(tab)?.Session.Client?.Capabilities.SignatureTriggerCharacters ?? [];
 
     public Task<IReadOnlyList<Location>?> FindReferencesAsync(EditorTabViewModel tab, int offset, CancellationToken cancellationToken) =>
-        RequestAsync(tab, c => c.HasReferences, (client, path) => client.ReferencesAsync(path, tab.Document.GetPosition(offset), cancellationToken));
+        RequestWithCompanionsAsync(tab, c => c.HasReferences, (client, path) => client.ReferencesAsync(path, tab.Document.GetPosition(offset), cancellationToken),
+            list => list is { Count: > 0 });
 
     public Task<WorkspaceEdit?> RenameAsync(EditorTabViewModel tab, int offset, string newName, CancellationToken cancellationToken) =>
-        RequestAsync(tab, c => c.HasRename, (client, path) => client.RenameAsync(path, tab.Document.GetPosition(offset), newName, cancellationToken));
+        RequestWithCompanionsAsync(tab, c => c.HasRename, (client, path) => client.RenameAsync(path, tab.Document.GetPosition(offset), newName, cancellationToken),
+            edit => edit is { Changes.Count: > 0 });
 
     public Task<SignatureHelp?> SignatureHelpAsync(EditorTabViewModel tab, int offset, string? triggerCharacter, CancellationToken cancellationToken) =>
         RequestAsync(tab, c => c.HasSignatureHelp, (client, path) => client.SignatureHelpAsync(path, tab.Document.GetPosition(offset), triggerCharacter, cancellationToken));
@@ -221,6 +218,17 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         var diagnostics = tab.Diagnostics.Where(m => m.Start <= end && m.End >= start).Select(m => m.Diagnostic).ToList();
         var range = new TextRange(tab.Document.GetPosition(start), tab.Document.GetPosition(end));
         return RequestAsync(tab, c => c.HasCodeActions, (client, path) => client.CodeActionsAsync(path, range, diagnostics, cancellationToken));
+    }
+
+    /// <summary>A whole-file action of one kind (<c>source.organizeImports</c>), from the main server or a companion.</summary>
+    public async Task<CodeAction?> SourceActionAsync(EditorTabViewModel tab, string kind, CancellationToken cancellationToken)
+    {
+        var document = tab.Document;
+        var range = new TextRange(new TextPosition(0, 0), document.GetPosition(document.Length));
+        var actions = await RequestWithCompanionsAsync(tab, c => c.HasCodeActions,
+            (client, path) => client.CodeActionsAsync(path, range, [], cancellationToken, [kind]),
+            list => list?.Any(a => a.Kind?.StartsWith(kind, StringComparison.Ordinal) == true) == true);
+        return actions?.FirstOrDefault(a => a.Kind?.StartsWith(kind, StringComparison.Ordinal) == true);
     }
 
     /// <summary>Runs a code action's server command for the tab's server (its edits come back through <see cref="EditRequested"/>).</summary>
@@ -271,6 +279,38 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
     public event EventHandler? InlayHintsChanged;
 
     /// <summary>Flushes pending changes, then sends a request when the server supports it; null when it does not or fails.</summary>
+    /// <summary>
+    /// Asks the file's main server, then each companion in turn until one has an answer (<paramref name="found"/>).
+    /// In an Angular template the HTML server knows tags, but only Angular's server knows that
+    /// <c>&lt;lib-form-control-error&gt;</c> is a component, where it is defined and where it is used.
+    /// </summary>
+    private async Task<T?> RequestWithCompanionsAsync<T>(EditorTabViewModel tab, Func<ServerCapabilities, bool> supported, Func<LanguageClient, string, Task<T>> request, Func<T?, bool> found)
+    {
+        var documents = new List<TrackedDocument>();
+        if (ReadyDocument(tab) is { } main)
+        {
+            documents.Add(main);
+        }
+
+        documents.AddRange(ReadyCompanions(tab));
+        foreach (var document in documents.Where(d => d.Session.Client is { } client && supported(client.Capabilities)))
+        {
+            Flush(document);
+            var client = document.Session.Client!;
+            var result = await Safely(() => request(client, document.Path));
+            if (found(result))
+            {
+                return result;
+            }
+        }
+
+        return default;
+    }
+
+    /// <summary>True when the file's main server or one of its companions offers a feature.</summary>
+    public bool SupportsWithCompanions(EditorTabViewModel tab, Func<ServerCapabilities, bool> feature) =>
+        Supports(tab, feature) || ReadyCompanions(tab).Any(d => d.Session.Client?.Capabilities is { } capabilities && feature(capabilities));
+
     private async Task<T?> RequestAsync<T>(EditorTabViewModel tab, Func<ServerCapabilities, bool> supported, Func<LanguageClient, string, Task<T>> request)
     {
         if (ReadyDocument(tab) is not { Session.Client: { } client } document || !supported(client.Capabilities))

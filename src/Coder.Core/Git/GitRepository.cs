@@ -15,6 +15,9 @@ public sealed partial class GitRepository
 {
     private GitRepository(string root) => Root = root;
 
+    /// <summary>The repository whose working tree is <paramref name="root"/> (it has a .git folder or file).</summary>
+    public static GitRepository AtRoot(string root) => new(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)));
+
     public string Root { get; }
 
     /// <summary>True when a <c>git</c> executable can be found.</summary>

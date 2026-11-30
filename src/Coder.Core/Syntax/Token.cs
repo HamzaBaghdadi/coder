@@ -24,4 +24,12 @@ public enum LexState : byte
     Normal,
     BlockComment,
     MultiLineString,
+
+    // Markup (see MarkupLexer): a start tag, and attribute values, continue on the next line.
+    MarkupTag,
+    MarkupValueDouble,
+    MarkupValueSingle,
+    MarkupExpressionDouble,
+    MarkupExpressionSingle,
+    MarkupInterpolation,
 }

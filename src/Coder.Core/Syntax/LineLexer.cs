@@ -13,6 +13,7 @@ public sealed class LineLexer
     private const string Punctuation = "()[]{};,.";
 
     private readonly LanguageDefinition _language;
+    private readonly MarkupLexer? _markup;
     private readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> _keywords;
     private readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> _types;
     private readonly FrozenSet<string>.AlternateLookup<ReadOnlySpan<char>> _constants;
@@ -20,6 +21,7 @@ public sealed class LineLexer
     public LineLexer(LanguageDefinition language)
     {
         _language = language;
+        _markup = language.MarkupTags ? new MarkupLexer(language) : null;
         _keywords = language.Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
         _types = language.Types.GetAlternateLookup<ReadOnlySpan<char>>();
         _constants = language.Constants.GetAlternateLookup<ReadOnlySpan<char>>();
@@ -28,6 +30,11 @@ public sealed class LineLexer
     /// <summary>Appends the tokens of <paramref name="line"/> and returns the state for the next line.</summary>
     public LexState Tokenize(ReadOnlySpan<char> line, LexState state, List<Token> tokens)
     {
+        if (_markup is not null)
+        {
+            return _markup.Tokenize(line, state, tokens); // HTML, XML: tags, attributes and templates
+        }
+
         var i = 0;
         switch (state)
         {

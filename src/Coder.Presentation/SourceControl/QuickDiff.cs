@@ -17,13 +17,13 @@ internal sealed class QuickDiff : IDisposable
     private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(300);
 
     private readonly EditorGroupViewModel _editors;
-    private readonly Func<GitRepository?> _repository;
+    private readonly Func<string, GitRepository?> _repository; // the repository holding a file
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly Dictionary<EditorTabViewModel, Tracked> _tracked = [];
     private readonly HashSet<EditorTabViewModel> _dirty = [];
     private readonly Timer _timer;
 
-    public QuickDiff(EditorGroupViewModel editors, Func<GitRepository?> repository)
+    public QuickDiff(EditorGroupViewModel editors, Func<string, GitRepository?> repository)
     {
         _editors = editors;
         _repository = repository;
@@ -81,7 +81,7 @@ internal sealed class QuickDiff : IDisposable
     private async Task LoadOriginalAsync(Tracked tracked)
     {
         var tab = tracked.Tab;
-        var repository = _repository();
+        var repository = tab.FilePath is { } file ? _repository(file) : null;
         string? original = null;
         if (repository is not null && tab.FilePath is { } path && IsInside(repository.Root, path))
         {

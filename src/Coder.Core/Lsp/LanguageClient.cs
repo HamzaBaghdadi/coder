@@ -225,7 +225,8 @@ public sealed class LanguageClient : IAsyncDisposable
     }
 
     /// <summary>Quick fixes and refactorings for a range, given the diagnostics there (sent back as the server wrote them).</summary>
-    public async Task<IReadOnlyList<CodeAction>> CodeActionsAsync(string path, TextRange range, IReadOnlyList<Diagnostic> diagnostics, CancellationToken cancellationToken)
+    /// <param name="only">Only actions of these kinds (<c>source.organizeImports</c>), or all.</param>
+    public async Task<IReadOnlyList<CodeAction>> CodeActionsAsync(string path, TextRange range, IReadOnlyList<Diagnostic> diagnostics, CancellationToken cancellationToken, IReadOnlyList<string>? only = null)
     {
         var diagnosticsJson = new JsonArray();
         foreach (var diagnostic in diagnostics)
@@ -239,7 +240,9 @@ public sealed class LanguageClient : IAsyncDisposable
         {
             ["textDocument"] = LspJson.DocumentId(path),
             ["range"] = LspJson.Range(range),
-            ["context"] = new JsonObject { ["diagnostics"] = diagnosticsJson, ["triggerKind"] = 1 },
+            ["context"] = only is null
+                ? new JsonObject { ["diagnostics"] = diagnosticsJson, ["triggerKind"] = 1 }
+                : new JsonObject { ["diagnostics"] = diagnosticsJson, ["triggerKind"] = 1, ["only"] = new JsonArray([.. only.Select(kind => (JsonNode?)kind)]) },
         };
         var result = await _connection.RequestAsync("textDocument/codeAction", parameters, cancellationToken).ConfigureAwait(false);
         return LspJson.ReadCodeActions(result);

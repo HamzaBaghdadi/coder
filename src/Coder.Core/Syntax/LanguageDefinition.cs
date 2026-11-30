@@ -44,6 +44,9 @@ public sealed class LanguageDefinition
     /// </summary>
     public bool MarkupTags { get; init; }
 
+    /// <summary>Markup that is also a template: Angular (and Vue) bindings, <c>{{ }}</c> and control flow blocks are colored as code.</summary>
+    public bool TemplateSyntax { get; init; }
+
     /// <summary>Characters, besides letters and digits, allowed inside identifiers.</summary>
     public string ExtraIdentifierChars { get; init; } = "_";
 

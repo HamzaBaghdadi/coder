@@ -224,20 +224,33 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
         using var request = _request = new CancellationTokenSource();
         var caret = tab.Editor.Selection.Active;
         var wordStart = WordStart(tab, caret);
+        var snippets = triggerCharacter is null ? SnippetItems(tab) : [];
 
-        var list = _languages.CanComplete(tab) ? await _languages.CompleteAsync(tab, caret, triggerCharacter, request.Token) : null;
+        var asking = _languages.CanComplete(tab) ? _languages.CompleteAsync(tab, caret, triggerCharacter, request.Token) : Task.FromResult<CompletionList?>(null);
+        if (!asking.IsCompleted && (SupportsEmmet(tab) || snippets.Count > 0))
+        {
+            // Emmet and snippets don't wait for the servers: one busy loading a big project (Angular's, in an
+            // Nx workspace) can take seconds. Its suggestions join the list when they arrive.
+            Show(tab, wordStart, null, snippets);
+        }
+
+        var list = await asking;
         if (!ReferenceEquals(_request, request))
         {
             return; // superseded by a newer request, or closed
         }
 
         _request = null;
-        var snippets = triggerCharacter is null ? SnippetItems(tab) : [];
         if ((list is null && !SupportsEmmet(tab) && snippets.Count == 0) || !ReferenceEquals(tab, _editors.ActiveEditor))
         {
             return;
         }
 
+        Show(tab, wordStart, list, snippets);
+    }
+
+    private void Show(EditorTabViewModel tab, int wordStart, CompletionList? list, IReadOnlyList<CompletionItem> snippets)
+    {
         Detach();
         _tab = tab;
         _wordStart = wordStart;

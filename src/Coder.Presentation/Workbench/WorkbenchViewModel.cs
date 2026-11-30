@@ -1867,6 +1867,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.RenameSymbol, "Edit", "Rename Symbol", "F2", LanguageCommands.Rename);
         Register(CommandIds.QuickFix, "Edit", "Quick Fix…", "Ctrl+OemPeriod", LanguageCommands.QuickFixAsync);
         Register(CommandIds.FormatDocument, "Edit", "Format Document", "Shift+Alt+F", LanguageCommands.FormatDocumentAsync);
+        Register(CommandIds.OrganizeImports, "Edit", "Organize Imports", "Shift+Alt+O", LanguageCommands.OrganizeImportsAsync);
         Register(CommandIds.OpenPreview, "View", "Open Preview (Markdown, SVG)", "Ctrl+Shift+V", OpenPreviewAsync);
         Register(CommandIds.OpenPreviewSource, "View", "Open Preview Source", null, OpenPreviewSourceAsync);
         Register(CommandIds.RestartLanguageServers, "Languages", "Restart Language Servers", null, Languages.RestartAsync);

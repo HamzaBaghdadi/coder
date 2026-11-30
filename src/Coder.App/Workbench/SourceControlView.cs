@@ -187,8 +187,131 @@ public sealed class SourceControlView : DockPanel
             new FlatButton(Icons.ArrowUp, "Push") { Command = new RelayCommand(() => _ = sourceControl.PushAsync()) },
             new FlatButton(Icons.Refresh, "Refresh") { Command = new RelayCommand(() => _ = sourceControl.RefreshAsync()) },
             MoreActions(commands)).Dock(Dock.Top));
+        Children.Add(RepositoriesStrip(sourceControl).Dock(Dock.Top));
         Children.Add(new Panel { Children = { repositoryContent, noRepository } });
     }
+
+    /// <summary>
+    /// A folder with several repositories: each one as a compact row (name, branch, changes, commits to push and
+    /// pull), the one being worked on highlighted. A click switches to it; everything below follows.
+    /// </summary>
+    private static Control RepositoriesStrip(SourceControlViewModel sourceControl)
+    {
+        var list = new ItemsControl
+        {
+            ItemsSource = sourceControl.Repositories,
+            ItemTemplate = Templates.Row<RepositoryItem>(item => RepositoryRow(sourceControl, item)),
+        };
+        var strip = new StackPanel
+        {
+            Margin = new Thickness(Spacing.S, 0, Spacing.S, Spacing.S),
+            Spacing = Spacing.XXS,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "REPOSITORIES",
+                    FontSize = Typography.CaptionSize,
+                    FontWeight = Typography.Strong,
+                    Foreground = Palette.TextSecondary,
+                    Margin = new Thickness(Spacing.XS, 0, 0, Spacing.XXS),
+                },
+                new ScrollViewer { MaxHeight = 6 * 30, Content = list },
+            },
+        }.Bind(IsVisibleProperty, sourceControl, x => x.HasSeveralRepositories);
+        return strip;
+    }
+
+    private static Control RepositoryRow(SourceControlViewModel sourceControl, RepositoryItem item)
+    {
+        TextBlock Small(IBrush brush) => new() { FontSize = Typography.SmallSize, Foreground = brush, VerticalAlignment = VerticalAlignment.Center };
+
+        var changes = new Border
+        {
+            Background = Palette.Pressed,
+            CornerRadius = new CornerRadius(BadgeHeight / 2),
+            Padding = new Thickness(6, 0),
+            MinWidth = BadgeHeight,
+            Height = BadgeHeight,
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock { FontSize = Typography.CaptionSize, Foreground = Palette.TextPrimary, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+                .Bind(TextBlock.TextProperty, item, x => x.Changes, count => count.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        }.Bind(IsVisibleProperty, item, x => x.Changes, count => count > 0);
+        ToolTip.SetTip(changes, "Changes to commit");
+
+        var sync = Small(Palette.TextSecondary)
+            .Bind(TextBlock.TextProperty, item, x => x.Ahead, _ => SyncLabel(item))
+            .Bind(IsVisibleProperty, item, x => x.Ahead, _ => item.Ahead + item.Behind > 0);
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(RepositoryItem.Behind))
+            {
+                sync.Text = SyncLabel(item);
+                sync.IsVisible = item.Ahead + item.Behind > 0;
+            }
+        };
+        ToolTip.SetTip(sync, "Commits to push ↑ and to pull ↓");
+
+        var branch = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 3,
+            VerticalAlignment = VerticalAlignment.Center,
+            Children =
+            {
+                new Icon(Icons.Branch, 12) { Foreground = Palette.TextMuted },
+                Small(Palette.TextSecondary).Bind(TextBlock.TextProperty, item, x => x.Branch),
+            },
+        };
+
+        var accent = new Border { Width = 2, CornerRadius = new CornerRadius(1), Margin = new Thickness(0, 5), Background = Palette.Accent }
+            .Bind(IsVisibleProperty, item, x => x.IsSelected);
+        var row = new Border
+        {
+            Height = 28,
+            CornerRadius = Spacing.RadiusMedium,
+            Background = Brushes.Transparent,
+            Cursor = new Cursor(StandardCursorType.Hand),
+            Child = new DockPanel
+            {
+                Children =
+                {
+                    accent.Dock(Dock.Left),
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = Spacing.S, Margin = new Thickness(Spacing.S, 0), Children = { sync, changes } }.Dock(Dock.Right),
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = Spacing.S,
+                        Margin = new Thickness(Spacing.S, 0, 0, 0),
+                        Children =
+                        {
+                            new Icon(Icons.SourceControl, 14) { Foreground = Palette.TextSecondary, VerticalAlignment = VerticalAlignment.Center },
+                            new TextBlock { Text = item.Name, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis },
+                            branch,
+                        },
+                    },
+                },
+            },
+        };
+        void Paint(bool hover) => row.Background = item.IsSelected ? Palette.SelectedInactive : hover ? Palette.Hover : Brushes.Transparent;
+        Paint(false);
+        item.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RepositoryItem.IsSelected))
+            {
+                Paint(false);
+            }
+        };
+        row.PointerEntered += (_, _) => Paint(true);
+        row.PointerExited += (_, _) => Paint(false);
+        row.PointerPressed += (_, _) => sourceControl.SelectRepository(item);
+        ToolTip.SetTip(row, item.Root);
+        AutomationProperties.SetName(row, $"Repository {item.Name}");
+        return row;
+    }
+
+    private static string SyncLabel(RepositoryItem item) =>
+        string.Join(' ', new[] { item.Ahead > 0 ? $"{item.Ahead}↑" : null, item.Behind > 0 ? $"{item.Behind}↓" : null }.Where(s => s is not null));
 
     /// <summary>
     /// The changes above the GRAPH section, sharing the height (a splitter moves the line between them).

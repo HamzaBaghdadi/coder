@@ -15,7 +15,7 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan Delay = TimeSpan.FromMilliseconds(400);
 
     private readonly EditorGroupViewModel _editors;
-    private readonly Func<GitRepository?> _repository;
+    private readonly Func<string, GitRepository?> _repository; // the repository holding a file
     private readonly SynchronizationContext? _context = SynchronizationContext.Current;
     private readonly Timer _timer;
     private EditorTabViewModel? _tab;
@@ -29,7 +29,7 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
     private bool _isInlineEnabled = true;
     private int _generation;
 
-    public BlameViewModel(EditorGroupViewModel editors, Func<GitRepository?> repository)
+    public BlameViewModel(EditorGroupViewModel editors, Func<string, GitRepository?> repository)
     {
         _editors = editors;
         _repository = repository;
@@ -101,7 +101,7 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
             return new BlameDetails("You", null, true, DateTimeOffset.Now, "now", string.Empty, "Uncommitted changes", string.Empty, string.Empty, false);
         }
 
-        var message = _repository() is { } repository ? await repository.CommitMessageAsync(blame.Hash) : null;
+        var message = (_tab?.FilePath is { } file ? _repository(file) : null) is { } repository ? await repository.CommitMessageAsync(blame.Hash) : null;
         var you = Who(blame) == "You";
         return new BlameDetails(blame.Author, blame.Email, you, blame.Date, When(blame), RelativeTime.Exact(blame.Date),
             message is { Length: > 0 } ? message : blame.Summary, blame.Hash, blame.ShortHash, true);
@@ -115,7 +115,7 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
     /// <summary>The address of the author's picture for the card, or null (no GitHub, no picture, or not looked up).</summary>
     public async Task<string?> AvatarUrlAsync(BlameDetails details)
     {
-        if (Avatars is not { } avatars || !details.IsCommitted || details.Email is not { Length: > 0 } email || _repository() is not { } repository)
+        if (Avatars is not { } avatars || !details.IsCommitted || details.Email is not { Length: > 0 } email || (_tab?.FilePath is { } file ? _repository(file) : null) is not { } repository)
         {
             return null;
         }
@@ -183,7 +183,7 @@ public sealed class BlameViewModel : ObservableObject, IDisposable
     private async Task BlameAsync()
     {
         var generation = _generation;
-        if (_tab is not { FilePath: { } path } tab || _repository() is not { } repository)
+        if (_tab is not { FilePath: { } path } tab || _repository(path) is not { } repository)
         {
             Store(null, -1, []);
             return;

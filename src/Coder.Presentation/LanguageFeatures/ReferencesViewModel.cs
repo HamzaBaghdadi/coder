@@ -68,7 +68,7 @@ public sealed class ReferencesViewModel : ObservableObject
     /// <summary>Asks the server for the uses of the symbol at <paramref name="offset"/>. Returns false when it couldn't.</summary>
     public async Task<bool> FindAsync(EditorTabViewModel tab, int offset)
     {
-        if (!_languages.Supports(tab, c => c.HasReferences))
+        if (!_languages.SupportsWithCompanions(tab, c => c.HasReferences))
         {
             return false;
         }

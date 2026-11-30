@@ -42,7 +42,7 @@ public sealed class EditorArea : Panel
         _editor.SetDecorations(workbench.Decorations);
         _editor.SetDebugging(workbench.Debug);
         _editor.SetInlineSuggestions(workbench.InlineSuggestions);
-        _editor.SetDefinitionSupport(tab => workbench.Languages.Supports(tab, c => c.HasDefinition));
+        _editor.SetDefinitionSupport(tab => workbench.Languages.SupportsWithCompanions(tab, c => c.HasDefinition));
         _editor.View.RegisterColorPicker(workbench.Commands);
 
         var rebase = new RebaseView()
