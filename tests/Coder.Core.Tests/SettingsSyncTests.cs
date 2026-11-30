@@ -235,6 +235,38 @@ public sealed class SettingsSyncTests : IDisposable
         _github.RevokeTokens = true;
         var failure = await Assert.ThrowsAsync<SyncException>(() => a.SyncAsync(Settings(14, "dark"), [], TestContext.Current.CancellationToken));
         Assert.True(failure.IsUnauthorized);
+        Assert.True(a.IsSignedIn); // only the user signs out
+
+        _github.RevokeTokens = false; // a passing refusal: the same sign-in works again
+        Assert.True((await a.SyncAsync(Settings(14, "dark"), [], TestContext.Current.CancellationToken)).Pushed);
+    }
+
+    [Fact]
+    public async Task Signing_in_again_to_the_same_account_keeps_its_sync_history()
+    {
+        using var a = await SignedInAsync("a");
+        await a.SyncAsync(Settings(14, "dark"), [], TestContext.Current.CancellationToken);
+        var synced = a.LastSync;
+        Assert.NotNull(synced);
+
+        _github.TokenAnswers.Enqueue("""{"access_token":"gho_secret"}""");
+        var code = await a.BeginSignInAsync(TestContext.Current.CancellationToken);
+        await a.CompleteSignInAsync(code, TestContext.Current.CancellationToken);
+        Assert.True(a.IsSignedIn);
+        Assert.Equal(synced, a.LastSync);
+        Assert.Single(_github.Gists); // still the same gist, not a second one
+        await a.SyncAsync(Settings(15, "dark"), [], TestContext.Current.CancellationToken);
+        Assert.Single(_github.Gists);
+    }
+
+    [Fact]
+    public async Task A_network_that_blocks_github_is_not_taken_for_a_refused_sign_in()
+    {
+        using var a = await SignedInAsync("a");
+        _github.Blocked = true; // a firewall answering 401 in GitHub's place
+        var failure = await Assert.ThrowsAsync<SyncException>(() => a.SyncAsync(Settings(14, "dark"), [], TestContext.Current.CancellationToken));
+        Assert.False(failure.IsUnauthorized);
+        Assert.True(a.IsSignedIn);
     }
 
     [Fact]
@@ -308,6 +340,8 @@ public sealed class SettingsSyncTests : IDisposable
 
         public bool RevokeTokens { get; set; }
 
+        public bool Blocked { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Offline)
@@ -339,7 +373,14 @@ public sealed class SettingsSyncTests : IDisposable
 
             if (RevokeTokens || request.Headers.Authorization?.ToString() != "Bearer gho_secret")
             {
-                return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                var refused = new HttpResponseMessage(HttpStatusCode.Unauthorized);
+                refused.Headers.Add("X-GitHub-Request-Id", "ABCD:1234");
+                return refused;
+            }
+
+            if (Blocked)
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new StringContent("<html>Access denied</html>") };
             }
 
             if (path == "/user")

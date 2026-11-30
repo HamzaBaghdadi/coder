@@ -149,20 +149,26 @@ public sealed class AccountButton : Panel
             content.Children.Add(Header(Avatar(40), _sync.DisplayName ?? _sync.Account!, $"{_sync.Account} · GitHub"));
             content.Children.Add(Separator());
             var on = _sync.IsSyncOn;
+            var refused = on && _sync.NeedsSignInAgain;
             var status = new DockPanel { Margin = new Thickness(Spacing.S, Spacing.XS, Spacing.S, 0) };
             status.Children.Add(new Border
             {
                 Width = 8,
                 Height = 8,
                 CornerRadius = Spacing.RadiusSmall,
-                Background = on ? Palette.Accent : Palette.TextMuted,
+                Background = refused ? Palette.Warning : on ? Palette.Accent : Palette.TextMuted,
                 Margin = new Thickness(0, 0, Spacing.S, 0),
                 VerticalAlignment = VerticalAlignment.Center,
             }.Dock(Dock.Left));
-            status.Children.Add(new TextBlock { Text = _sync.IsSyncing ? "Syncing…" : on ? "Settings Sync is on" : "Settings Sync is off", FontWeight = Typography.Strong });
+            status.Children.Add(new TextBlock { Text = _sync.IsSyncing ? "Syncing…" : refused ? "Sign in again to keep syncing" : on ? "Settings Sync is on" : "Settings Sync is off", FontWeight = Typography.Strong });
             content.Children.Add(status);
             content.Children.Add(Text(_sync.StatusText, Palette.TextMuted, Typography.CaptionSize));
             content.Children.Add(Separator());
+            if (refused)
+            {
+                content.Children.Add(Row(Icons.Account, "Sign In Again", CommandIds.SettingsSyncSignIn, enabled: !_sync.IsSigningIn));
+            }
+
             if (on)
             {
                 content.Children.Add(Row(Icons.Sync, "Sync Now", CommandIds.SettingsSyncNow, enabled: !_sync.IsSyncing));

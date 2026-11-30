@@ -38,6 +38,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
     private bool _isSyncing;
     private bool _syncAgain;
     private bool _applying;
+    private bool _needsSignInAgain;
     private string? _userCode;
     private string _statusText = string.Empty;
 
@@ -83,6 +84,22 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
     public bool IsSyncOn => _service.IsEnabled;
 
     public bool IsSigningIn => _signIn is not null;
+
+    /// <summary>
+    /// GitHub refused the saved sign-in on the last sync. Coder stays signed in (only the user signs out); the
+    /// account menu offers "Sign In Again", which replaces the token and keeps the account's sync history.
+    /// </summary>
+    public bool NeedsSignInAgain
+    {
+        get => _needsSignInAgain;
+        private set
+        {
+            if (SetProperty(ref _needsSignInAgain, value))
+            {
+                StatusText = DescribeState();
+            }
+        }
+    }
 
     /// <summary>The code to enter on github.com/login/device while signing in.</summary>
     public string? UserCode
@@ -153,6 +170,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
             _openUrl(code.VerificationUri);
             _notify($"Waiting for GitHub: enter {code.UserCode} (copied) in the browser.");
             var login = await _service.CompleteSignInAsync(code, cancel.Token);
+            NeedsSignInAgain = false;
             _notify($"Signed in to GitHub as {login}. Syncing settings…");
             EndSignIn(cancel);
             await SyncAsync(quiet: false);
@@ -217,6 +235,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
         _pending?.Cancel();
         var account = Account;
         _service.SignOut();
+        NeedsSignInAgain = false;
         RaiseState();
         _notify(account is null ? "Signed out." : $"Signed out of GitHub ({account}). Settings Sync is off.");
     }
@@ -292,13 +311,19 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
             }
 
             StatusText = DescribeState();
+            NeedsSignInAgain = false;
             Report(result, installed, removed, failed, quiet);
         }
         catch (SyncException exception) when (exception.IsUnauthorized)
         {
-            _service.SignOut();
-            RaiseState();
-            _notify(exception.Message);
+            // Never signed out for this: a refusal can be passing (a network or GitHub hiccup), and when the token
+            // really is gone, "Sign In Again" replaces it without losing the account. Said once until a sync succeeds.
+            if (!quiet || !NeedsSignInAgain)
+            {
+                _notify($"Settings Sync: {exception.Message}");
+            }
+
+            NeedsSignInAgain = true;
         }
         catch (SyncException exception)
         {
@@ -338,7 +363,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
                 }
             }
 
-            foreach (var extension in result.ToInstall)
+            foreach (var extension in result.ToInstall.Where(e => !ExtensionStore.Retired.ContainsKey(e.Id)))
             {
                 try
                 {
@@ -457,6 +482,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
         !IsAvailable ? "Not available in this build."
         : !IsSignedIn ? "Sign in with GitHub to keep your settings and extensions the same on every machine."
         : !IsSyncOn ? $"Signed in as {Account}. Sync is off."
+        : NeedsSignInAgain ? $"Signed in as {Account}. GitHub didn't accept the saved sign-in: sign in again to keep syncing."
         : _service.LastSync is { } last ? $"Signed in as {Account}. Last synced {last.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}."
         : $"Signed in as {Account}.";
 
@@ -470,6 +496,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(Initial));
         OnPropertyChanged(nameof(IsSyncOn));
         OnPropertyChanged(nameof(IsSigningIn));
+        OnPropertyChanged(nameof(NeedsSignInAgain));
     }
 
     /// <summary>The settings as Settings Sync sees them: camelCase JSON without this machine's keys.</summary>

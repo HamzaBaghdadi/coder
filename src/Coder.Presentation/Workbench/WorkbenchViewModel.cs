@@ -60,6 +60,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     private bool _isSideBarOnRight;
     private bool _isMinimapVisible;
     private bool _minimapRendersCharacters;
+    private bool _isErrorLensEnabled;
     private string _activityBarLocation = "side";
     private string _colorTheme;
     private string _terminalProfile;
@@ -71,7 +72,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     private static readonly HashSet<string> SyncedProperties =
     [
         nameof(EditorFontSize), nameof(ColorTheme), nameof(IsSideBarOnRight), nameof(ActivityBarLocation),
-        nameof(IsMinimapVisible), nameof(MinimapRendersCharacters), nameof(TerminalProfileId),
+        nameof(IsMinimapVisible), nameof(MinimapRendersCharacters), nameof(IsErrorLensEnabled), nameof(TerminalProfileId),
         nameof(EditorFontFamily), nameof(EditorLineHeight), nameof(SecondarySideBarDefaultWidth),
         nameof(CursorStyle), nameof(CursorBlinking), nameof(TerminalFontSize), nameof(TerminalFontFamily),
     ];
@@ -95,6 +96,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         _isSideBarOnRight = Settings.SideBarLocation == "right";
         _isMinimapVisible = Settings.ShowMinimap;
         _minimapRendersCharacters = Settings.MinimapRenderCharacters;
+        _isErrorLensEnabled = Settings.ErrorLens;
         _activityBarLocation = Settings.ActivityBarLocation is "top" or "bottom" or "hidden" ? Settings.ActivityBarLocation : "side";
         RecentFolders = new ObservableCollection<string>(Settings.RecentFolders.Where(Directory.Exists));
 
@@ -547,6 +549,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         SideBarLocation = IsSideBarOnRight ? "right" : "left",
         ShowMinimap = IsMinimapVisible,
         MinimapRenderCharacters = MinimapRendersCharacters,
+        ErrorLens = IsErrorLensEnabled,
         ActivityBarLocation = ActivityBarLocation,
     };
 
@@ -577,6 +580,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Settings.SecondaryActivityBarOrder = synced.SecondaryActivityBarOrder ?? [];
         IsMinimapVisible = synced.ShowMinimap;
         MinimapRendersCharacters = synced.MinimapRenderCharacters;
+        IsErrorLensEnabled = synced.ErrorLens;
         TerminalProfileId = synced.TerminalProfile ?? string.Empty;
         SourceControl.Blame.IsInlineEnabled = synced.InlineBlame;
         InlayHints.IsEnabled = synced.InlayHints;
@@ -723,6 +727,13 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         set => SetProperty(ref _minimapRendersCharacters, value);
     }
 
+    /// <summary>Error Lens: each line's most severe problem shown at the end of the line.</summary>
+    public bool IsErrorLensEnabled
+    {
+        get => _isErrorLensEnabled;
+        set => SetProperty(ref _isErrorLensEnabled, value);
+    }
+
     /// <summary>True when the primary side bar (and the activity bar beside it) is on the right; the secondary side bar is then on the left.</summary>
     public bool IsSideBarOnRight
     {
@@ -861,6 +872,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             () => IsMinimapVisible, value => IsMinimapVisible = value) { Keywords = "overview scroll" },
         new ToggleSetting("Editor", "Minimap: Render Characters", "Draw every word in the minimap as its own mark. Off draws each line as a few solid blocks in the code's colors.",
             () => MinimapRendersCharacters, value => MinimapRendersCharacters = value) { Keywords = "minimap blocks" },
+        new ToggleSetting("Editor", "Error Lens", "Show each line's error or warning at the end of the line, in the color of its severity, so you see problems while you type.",
+            () => IsErrorLensEnabled, value => IsErrorLensEnabled = value) { Keywords = "errors warnings diagnostics problems inline lens" },
         new ToggleSetting("Editor", "Inlay Hints", "Parameter names and inferred types shown inside the code, from the language server.",
             () => InlayHints.IsEnabled, value => InlayHints.IsEnabled = value) { Keywords = "types parameters" },
         new ToggleSetting("Editor", "Sticky Scroll", "Keep the headers of the blocks you are scrolling through (class, method, if…) pinned at the top of the editor. Click one to go to it.",
@@ -1759,6 +1772,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.ToggleSecondarySideBar, "View", "Toggle Secondary Side Bar", "Ctrl+Alt+B", () => IsSecondarySideBarVisible = !IsSecondarySideBarVisible);
         Register(CommandIds.ToggleMaximizedSecondarySideBar, "View", "Toggle Maximized Secondary Side Bar (Chat)", null, () => IsSecondarySideBarMaximized = !IsSecondarySideBarMaximized);
         Register(CommandIds.ToggleMinimap, "View", "Toggle Minimap", null, () => IsMinimapVisible = !IsMinimapVisible);
+        Register(CommandIds.ToggleErrorLens, "View", "Toggle Error Lens", null, () => IsErrorLensEnabled = !IsErrorLensEnabled);
         Register(CommandIds.TogglePrimarySideBarPosition, "View", "Toggle Primary Side Bar Position (Left/Right)", null, () => IsSideBarOnRight = !IsSideBarOnRight);
         Register(CommandIds.ActivityBarPosition, "View", "Activity Bar Position…", null, ShowActivityBarPositionPicker);
         Register(CommandIds.ShowExplorer, "View", "Show Explorer", "Ctrl+Shift+E", () => ShowSideBarView(SideBarView.Explorer));
@@ -1811,7 +1825,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.CommandPalette, "View", "Show All Commands", "Ctrl+Shift+P", () => Palette.Open(">"));
         Register(CommandIds.QuickOpen, "Go", "Go to File…", "Ctrl+P", () => Palette.Open(string.Empty));
         Register(CommandIds.GoToLine, "Go", "Go to Line…", "Ctrl+G", () => Palette.Open(":"));
-        Register(CommandIds.GoToSymbol, "Go", "Go to Symbol in Editor…", "Ctrl+Shift+O", () => Palette.Open("@"));
+        Register(CommandIds.GoToSymbol, "Go", "Go to Symbol in Editor…", "Ctrl+Shift+OemPeriod", () => Palette.Open("@"));
         Register(CommandIds.GoToWorkspaceSymbol, "Go", "Go to Symbol in Workspace…", "Ctrl+T", () => Palette.Open("#"));
         Register(CommandIds.Find, "Edit", "Find", "Ctrl+F", () => Find.Open(withReplace: false));
         Register(CommandIds.Replace, "Edit", "Replace", "Ctrl+H", () => Find.Open(withReplace: true));
@@ -1867,7 +1881,10 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.RenameSymbol, "Edit", "Rename Symbol", "F2", LanguageCommands.Rename);
         Register(CommandIds.QuickFix, "Edit", "Quick Fix…", "Ctrl+OemPeriod", LanguageCommands.QuickFixAsync);
         Register(CommandIds.FormatDocument, "Edit", "Format Document", "Shift+Alt+F", LanguageCommands.FormatDocumentAsync);
-        Register(CommandIds.OrganizeImports, "Edit", "Organize Imports", "Shift+Alt+O", LanguageCommands.OrganizeImportsAsync);
+        Commands.Register(new CommandDefinition(CommandIds.OrganizeImports, "Edit", "Organize Imports", "Ctrl+Shift+O", () => RunSafelyAsync(LanguageCommands.OrganizeImportsAsync))
+        {
+            AlternateKeyBindings = ["Shift+Alt+O"],
+        });
         Register(CommandIds.OpenPreview, "View", "Open Preview (Markdown, SVG)", "Ctrl+Shift+V", OpenPreviewAsync);
         Register(CommandIds.OpenPreviewSource, "View", "Open Preview Source", null, OpenPreviewSourceAsync);
         Register(CommandIds.RestartLanguageServers, "Languages", "Restart Language Servers", null, Languages.RestartAsync);

@@ -36,7 +36,9 @@ public sealed partial class WorkbenchUiTests
             var tab = workbench.Editors.ActiveEditor!;
             await WaitUntil(() => workbench.Languages.Supports(tab, c => c.HasCodeActions), () => workbench.Languages.StatusText, seconds: 120);
 
-            Assert.Equal("Shift+Alt+O", workbench.Commands.Get(CommandIds.OrganizeImports).KeyBinding);
+            var organize = workbench.Commands.Get(CommandIds.OrganizeImports);
+            Assert.Equal("Ctrl+Shift+O", organize.KeyBinding);
+            Assert.Equal(["Shift+Alt+O"], organize.AlternateKeyBindings);
             await WaitUntil(() =>
             {
                 _ = workbench.Commands.ExecuteAsync(CommandIds.OrganizeImports);

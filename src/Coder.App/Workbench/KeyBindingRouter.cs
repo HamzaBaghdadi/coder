@@ -41,15 +41,19 @@ public sealed class KeyBindingRouter
     private void Rebuild()
     {
         var bindings = new List<(KeyGesture[] Keys, CommandDefinition Command)>();
-        foreach (var command in _commands.All.Where(c => c.KeyBinding is not null))
+        foreach (var command in _commands.All)
         {
-            try
+            var keys = command.KeyBinding is null ? command.AlternateKeyBindings : [command.KeyBinding, .. command.AlternateKeyBindings];
+            foreach (var binding in keys)
             {
-                bindings.Add((command.KeyBinding!.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(KeyGesture.Parse).ToArray(), command));
-            }
-            catch (Exception exception) when (exception is ArgumentException or FormatException)
-            {
-                // a key Coder doesn't know: the command still runs from the palette
+                try
+                {
+                    bindings.Add((binding.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(KeyGesture.Parse).ToArray(), command));
+                }
+                catch (Exception exception) when (exception is ArgumentException or FormatException)
+                {
+                    // a key Coder doesn't know: the command still runs from the palette
+                }
             }
         }
 

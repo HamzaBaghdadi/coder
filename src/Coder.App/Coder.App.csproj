@@ -11,8 +11,17 @@
     <!-- Lean runtime: smaller working set, faster startup. -->
     <TieredPGO>true</TieredPGO>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!--
+      Background GC: full collections run beside the UI instead of stopping it. With a few hundred MB live
+      (language features, chats, extensions), a blocking full collection was a visible hitch while typing.
+    -->
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <ServerGarbageCollection>false</ServerGarbageCollection>
+    <!--
+      Published builds (win-x64) are precompiled, so the first file of each kind, the first hover, the first
+      completion... don't wait for the JIT. Tiered compilation still optimizes the hot paths afterwards.
+    -->
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
   </PropertyGroup>
   <ItemGroup>

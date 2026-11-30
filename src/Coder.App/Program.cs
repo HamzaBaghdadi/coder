@@ -43,6 +43,14 @@ internal static class Program
             return OpenRequests.RunClient(settingsPath, paths, userDataDir is null ? [] : ["--user-data-dir", userDataDir]);
         }
 
+        // coder file.ts / coder folder: into the window that is already open, when there is one to use.
+        var newWindow = args.Any(arg => arg is "--new-window" or "-n");
+        var reuseWindow = args.Any(arg => arg is "--reuse-window" or "-r");
+        if (!newWindow && paths.Length > 0 && OpenRequests.TryHandOff(settingsPath, paths, reuseWindow))
+        {
+            return 0;
+        }
+
         if (OperatingSystem.IsWindows())
         {
             JumpList.UseInstalledAppId(); // one taskbar icon with the pinned one, and its jump list
@@ -104,9 +112,13 @@ internal static class Program
             {
                 userDataDir = Path.GetFullPath(args[++i]);
             }
-            else if (args[i] is "--wait" or "-w")
+            else if (args[i] is "--wait" or "-w" or "--reuse-window" or "-r")
             {
                 // handled in Main
+            }
+            else if (args[i] == "-n")
+            {
+                paths.Add("--new-window"); // the window opens empty, like --new-window
             }
             else
             {

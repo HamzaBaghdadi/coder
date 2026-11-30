@@ -42,6 +42,7 @@ public static class CompositionRoot
 
         // Themes from extensions installed in Coder, and loose theme files in "themes".
         var extensions = new ExtensionStore(Path.Combine(dataFolder, "extensions"), Http);
+        var retired = extensions.RemoveRetired(); // features Coder now has itself (Error Lens): their extensions go
         var themesFolder = Path.Combine(dataFolder, "themes");
         var themes = new ThemeCatalog([extensions.Folder], themesFolder, extensions.IsDisabledFolder);
         var userSettings = settings.Load();
@@ -91,6 +92,10 @@ public static class CompositionRoot
                 }
             });
         window.Opened += (_, _) => _ = sync.StartAsync(); // pull quietly once the window is up
+        if (retired.Count > 0)
+        {
+            window.Opened += (_, _) => workbench.StatusBar.Message = string.Join(" ", retired) + " Its extension was removed.";
+        }
 
         // Extension programs (Claude Code...): their commands now, the programs once the window can ask consent.
         var extensionHost = workbench.EnableExtensionHost();
@@ -185,9 +190,38 @@ public static class CompositionRoot
 
                 window.Activate();
                 await Task.WhenAll(paths.Select(path => workbench.OpenAndWaitAsync(path, cancellationToken)));
-            }));
+            }),
+            paths => Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => OpenFromRequestAsync(window, workbench, paths)));
         server.Start();
         window.Closed += (_, _) => server.Dispose();
+    }
+
+    /// <summary>
+    /// <c>coder path</c> handed over from a terminal: the window comes to the front and opens the files. A folder
+    /// arrives only when it is this window's already (nothing to do) or with <c>-r</c> (it replaces the folder).
+    /// </summary>
+    internal static async Task OpenFromRequestAsync(MainWindow window, WorkbenchViewModel workbench, IReadOnlyList<string> paths)
+    {
+        if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
+        {
+            window.WindowState = Avalonia.Controls.WindowState.Normal;
+        }
+
+        window.Activate();
+        foreach (var path in paths)
+        {
+            if (Directory.Exists(path))
+            {
+                if (!string.Equals(Path.TrimEndingDirectorySeparator(workbench.Explorer.RootPath ?? string.Empty), Path.TrimEndingDirectorySeparator(path), StringComparison.OrdinalIgnoreCase))
+                {
+                    workbench.OpenFolder(path);
+                }
+            }
+            else if (File.Exists(path))
+            {
+                await workbench.OpenFileAsync(path);
+            }
+        }
     }
 
     /// <summary><c>coder &lt;folder&gt;</c> opens a folder, <c>coder &lt;file&gt;</c> opens a file.</summary>

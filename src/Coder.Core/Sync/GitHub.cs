@@ -10,7 +10,10 @@ namespace Coder.Core.Sync;
 /// <summary>Signing in or syncing failed; the message says why, for the user.</summary>
 public sealed class SyncException(string message, Exception? inner = null) : Exception(message, inner)
 {
-    /// <summary>GitHub no longer accepts the token (revoked, expired): the user has to sign in again.</summary>
+    /// <summary>
+    /// GitHub itself refused the token (revoked, or a passing GitHub problem). Coder keeps the sign-in anyway:
+    /// only the user signs out; "Sign In Again" replaces the token and keeps the account.
+    /// </summary>
     public bool IsUnauthorized { get; init; }
 }
 
@@ -222,9 +225,15 @@ public sealed class GistClient(HttpClient http, string token, string apiBase = "
         try
         {
             using var response = await http.SendAsync(request, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.Unauthorized && response.Headers.Contains("X-GitHub-Request-Id"))
+            {
+                throw new SyncException("GitHub didn't accept the saved sign-in. You're still signed in: choose Sign In Again in the account menu to keep syncing.") { IsUnauthorized = true };
+            }
+
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
-                throw new SyncException("GitHub no longer accepts Coder's sign-in. Sign in again to keep syncing.") { IsUnauthorized = true };
+                // Not GitHub's answer (no request id): a firewall or proxy in between. The sign-in is fine.
+                throw new SyncException("GitHub couldn't be reached: something on this network answered instead. Coder tries again on the next sync.");
             }
 
             if (!response.IsSuccessStatusCode)

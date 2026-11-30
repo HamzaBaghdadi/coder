@@ -99,7 +99,8 @@ public sealed partial class WorkbenchUiTests
         using var server = new OpenRequestServer(
             Path.Combine(profile, "settings.json"),
             () => (DateTime.UtcNow.Ticks, folder),
-            (paths, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => Task.WhenAll(paths.Select(path => workbench.OpenAndWaitAsync(path, cancellationToken)))));
+            (paths, cancellationToken) => Dispatcher.UIThread.InvokeAsync(() => Task.WhenAll(paths.Select(path => workbench.OpenAndWaitAsync(path, cancellationToken)))),
+            _ => Task.CompletedTask);
         server.Start();
         try
         {

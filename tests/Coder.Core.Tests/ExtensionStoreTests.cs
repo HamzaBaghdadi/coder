@@ -133,6 +133,25 @@ public sealed class ExtensionStoreTests : IDisposable
         Assert.True(ExtensionStore.CompareVersions("2.0.0-beta", "1.9.9") > 0);
     }
 
+    /// <summary>Error Lens is built into Coder now: its extension is removed on start, other extensions stay.</summary>
+    [Fact]
+    public void Extensions_whose_features_are_built_in_are_removed()
+    {
+        foreach (var (publisher, name) in new[] { ("coder", "error-lens"), ("acme", "keep") })
+        {
+            var folder = Path.Combine(ExtensionsFolder, $"{publisher}.{name}-1.0.1");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "package.json"), $$"""{ "publisher": "{{publisher}}", "name": "{{name}}", "version": "1.0.1", "displayName": "{{name}}" }""");
+        }
+
+        var store = new ExtensionStore(ExtensionsFolder, _http);
+        Assert.NotNull(store.Find("coder.error-lens"));
+        var removed = Assert.Single(store.RemoveRetired());
+        Assert.Contains("Error Lens is now built into Coder", removed, StringComparison.Ordinal);
+        Assert.Equal(["acme.keep"], store.Installed().Select(e => e.Id));
+        Assert.Empty(store.RemoveRetired()); // nothing left to remove
+    }
+
     private static ExtensionListing Listing(string id, string download) =>
         new(id, id, id.Split('.')[0], string.Empty, "1.0.0", 0, false, null, download, null, null, "Test");
 

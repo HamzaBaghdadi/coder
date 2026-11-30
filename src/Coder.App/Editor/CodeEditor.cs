@@ -41,6 +41,9 @@ public sealed class CodeEditor : ScrollViewer
     public static readonly StyledProperty<bool> MinimapRenderCharactersProperty =
         AvaloniaProperty.Register<CodeEditor, bool>(nameof(MinimapRenderCharacters));
 
+    public static readonly StyledProperty<bool> ShowErrorLensProperty =
+        AvaloniaProperty.Register<CodeEditor, bool>(nameof(ShowErrorLens), true);
+
     public static readonly StyledProperty<bool> StickyScrollProperty =
         AvaloniaProperty.Register<CodeEditor, bool>(nameof(StickyScroll), true);
 
@@ -50,6 +53,9 @@ public sealed class CodeEditor : ScrollViewer
     private readonly ConditionalWeakTable<EditorState, StrongBox<Vector>> _scrollPositions = [];
     private readonly EditorView _view = new();
     private EditorTabViewModel? _attachedTab;
+    private Coder.Presentation.Editors.LineDecorations? _extensionDecorations;
+    private IReadOnlyList<DiagnosticMarker>? _lensDiagnostics;
+    private Dictionary<int, LineDecoration> _lens = [];
 
     public CodeEditor()
     {
@@ -70,6 +76,7 @@ public sealed class CodeEditor : ScrollViewer
 
             Scrolled?.Invoke(this, EventArgs.Empty);
         };
+        _view.SetDecorationsSource(DecorationAt);
     }
 
     /// <summary>The text scrolled (overlays anchored to text must move).</summary>
@@ -172,6 +179,10 @@ public sealed class CodeEditor : ScrollViewer
         {
             _view.ShowMinimap = ShowMinimap;
         }
+        else if (change.Property == ShowErrorLensProperty)
+        {
+            _view.InvalidateVisual();
+        }
         else if (change.Property == MinimapRenderCharactersProperty)
         {
             _view.MinimapRenderCharacters = MinimapRenderCharacters;
@@ -251,6 +262,7 @@ public sealed class CodeEditor : ScrollViewer
     /// <summary>Shows extensions' end-of-line decorations for this file; repaints when its decorations change.</summary>
     public void SetDecorations(Coder.Presentation.Editors.LineDecorations decorations)
     {
+        _extensionDecorations = decorations;
         decorations.Changed += (_, path) =>
         {
             if (Tab is { } tab && Coder.Core.Lsp.DocumentUri.PathComparer.Equals(tab.FilePath, path))
@@ -258,7 +270,41 @@ public sealed class CodeEditor : ScrollViewer
                 _view.InvalidateVisual();
             }
         };
-        _view.SetDecorationsSource(line => Tab is { } tab ? decorations.For(tab.FilePath, line) : null);
+        _view.InvalidateVisual();
+    }
+
+    /// <summary>
+    /// What shows after a line's end: Error Lens's message (when on) or an extension's decoration, the more
+    /// severe of the two. Error Lens's lines are recomputed only when the diagnostics change (edits move them).
+    /// </summary>
+    private LineDecoration? DecorationAt(int line)
+    {
+        if (Tab is not { } tab)
+        {
+            return null;
+        }
+
+        var fromExtension = _extensionDecorations?.For(tab.FilePath, line);
+        if (!ShowErrorLens)
+        {
+            return fromExtension;
+        }
+
+        if (!ReferenceEquals(_lensDiagnostics, tab.Diagnostics))
+        {
+            _lensDiagnostics = tab.Diagnostics;
+            _lens = ErrorLens.Decorations(tab.Diagnostics, tab.Document);
+        }
+
+        var fromLens = _lens.GetValueOrDefault(line);
+        return fromExtension is null || (fromLens is not null && fromLens.Kind >= fromExtension.Kind) ? fromLens : fromExtension;
+    }
+
+    /// <summary>Error Lens: each line's most severe problem shown at its end.</summary>
+    public bool ShowErrorLens
+    {
+        get => GetValue(ShowErrorLensProperty);
+        set => SetValue(ShowErrorLensProperty, value);
     }
 
     /// <summary>Shows AI inline suggestions (ghost text) after the caret; repaints when they change.</summary>

@@ -12,7 +12,7 @@ public interface IAsyncPaletteProvider : IPaletteProvider
 }
 
 /// <summary>
-/// "@" (Ctrl+Shift+O) — the symbols of the active file from its language server: classes, their
+/// "@" (Ctrl+Shift+.) — the symbols of the active file from its language server: classes, their
 /// methods and fields, in file order, each with the type or namespace it is in. Choosing one selects its name.
 /// </summary>
 public sealed class DocumentSymbolPaletteProvider(LanguageServices languages, EditorGroupViewModel editors, Func<string, TextRange, Task> reveal)

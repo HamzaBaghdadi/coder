@@ -59,6 +59,40 @@ public sealed class ExtensionStore(string folder, HttpClient http)
         return found.Values.OrderBy(e => e.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
+    /// <summary>
+    /// Extensions whose features are now part of Coder itself (id → what replaced them). Coder removes them on
+    /// start, and Settings Sync never installs them again.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["coder.error-lens"] = "Error Lens is now built into Coder (Settings → Error Lens).",
+    };
+
+    /// <summary>Removes installed extensions that Coder now does itself; returns why, one line each.</summary>
+    public IReadOnlyList<string> RemoveRetired()
+    {
+        var removed = new List<string>();
+        foreach (var (id, reason) in Retired)
+        {
+            if (Find(id) is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                Uninstall(id);
+                removed.Add(reason);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // in use right now: the next start tries again
+            }
+        }
+
+        return removed;
+    }
+
     public InstalledExtension? Find(string id) => Installed().FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
 
     // Disabling -----------------------------------------------------------------------------------

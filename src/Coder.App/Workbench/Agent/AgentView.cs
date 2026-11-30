@@ -93,9 +93,16 @@ public sealed class AgentView : DockPanel, IPathDropTarget
             Content = new ItemsControl
             {
                 ItemsSource = agent.Items,
-                Margin = new Thickness(Spacing.M, Spacing.S, Spacing.M, Spacing.M),
-                ItemsPanel = new FuncTemplate<Panel?>(() => new StackPanel { Spacing = Spacing.M }),
-                ItemTemplate = Templates.Row<ChatItem>(ChatItemViews.Build),
+                Margin = new Thickness(Spacing.M, Spacing.S, Spacing.M, 0),
+                // Virtualized: only the messages in view exist as controls. A long chat (a thousand messages and
+                // tool calls) built in full took seconds to show and hundreds of MB to keep. Each row carries
+                // the gap below it (the panel has no spacing of its own).
+                ItemsPanel = new FuncTemplate<Panel?>(() => new VirtualizingStackPanel()),
+                ItemTemplate = Templates.Row<ChatItem>(item => new Decorator
+                {
+                    Padding = new Thickness(0, 0, 0, Spacing.M),
+                    Child = ChatItemViews.Build(item),
+                }),
             },
         }.Bind(IsVisibleProperty, agent, x => x.HasMessages);
         _scroller.ScrollChanged += (_, e) =>

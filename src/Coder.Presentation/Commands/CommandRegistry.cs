@@ -17,6 +17,9 @@ public sealed record CommandDefinition(string Id, string Category, string Title,
     }
 
     public string FullTitle => $"{Category}: {Title}";
+
+    /// <summary>More shortcuts that run the command too. Menus and the palette show only <see cref="KeyBinding"/>.</summary>
+    public IReadOnlyList<string> AlternateKeyBindings { get; init; } = [];
 }
 
 public sealed class CommandRegistry
@@ -170,6 +173,7 @@ public static class CommandIds
     public const string TogglePrimarySideBarPosition = "view.togglePrimarySideBarPosition";
     public const string ActivityBarPosition = "view.activityBarPosition";
     public const string ToggleMinimap = "editor.toggleMinimap";
+    public const string ToggleErrorLens = "editor.toggleErrorLens";
     public const string OpenSettingsPage = "preferences.openSettingsPage";
     public const string ShowMemoryUsage = "developer.showMemoryUsage";
     public const string AgentFocus = "agent.focus";

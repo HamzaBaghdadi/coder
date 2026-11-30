@@ -13,7 +13,8 @@ namespace Coder.App.Services;
 /// window to use, starting Coder first when none is running.
 /// <para>Protocol, one line each: the client sends <c>query</c> and reads back
 /// <c>&lt;last active, UTC ticks&gt;\t&lt;open folder&gt;</c>; or it sends <c>wait</c>, the paths, an empty
-/// line, and reads <c>done</c> once every tab is closed.</para>
+/// line, and reads <c>done</c> once every tab is closed; or <c>open</c>, the paths and an empty line (plain
+/// <c>coder file</c>), and reads <c>done</c> as soon as they are opened.</para>
 /// </summary>
 public static class OpenRequests
 {
@@ -22,6 +23,7 @@ public static class OpenRequests
 
     private const string QueryCommand = "query";
     private const string WaitCommand = "wait";
+    private const string OpenCommand = "open";
     private const string Done = "done";
 
     /// <summary>Pipes of one profile (another <c>--user-data-dir</c> is another set of windows).</summary>
@@ -105,6 +107,77 @@ public static class OpenRequests
         {
             return 1;
         }
+    }
+
+    /// <summary>
+    /// <c>coder file.ts</c> / <c>coder folder</c> without <c>--wait</c>: hands the paths to a running window and
+    /// returns true, or returns false when this command should start a window of its own. Files go to the window
+    /// chosen as for <c>--wait</c>. A folder goes to the window that already has it open (brought to the front),
+    /// or, with <paramref name="reuseWindow"/> (<c>-r</c>), to the chosen window in place of its folder; any other
+    /// folder gets a new window, so an open workspace is never replaced unasked.
+    /// </summary>
+    public static bool TryHandOff(string settingsPath, IReadOnlyList<string> paths, bool reuseWindow)
+    {
+        var full = paths.Select(Path.GetFullPath).ToList();
+        if (full.Count == 0)
+        {
+            return false;
+        }
+
+        var prefix = PipePrefix(settingsPath);
+        var folders = full.Where(Directory.Exists).ToList();
+        string? pipe;
+        if (folders.Count == 0)
+        {
+            pipe = ChooseWindow(prefix, full);
+        }
+        else if (folders.Count == 1 && full.Count == 1)
+        {
+            pipe = reuseWindow ? ChooseWindow(prefix, full) : WindowWithFolder(prefix, folders[0]);
+        }
+        else
+        {
+            return false; // several folders, or folders and files: a window of their own
+        }
+
+        if (pipe is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var client = new NamedPipeClientStream(".", pipe, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+            client.Connect(5000);
+            if (OperatingSystem.IsWindows())
+            {
+                _ = AllowSetForegroundWindow(-1); // this process has the foreground (the terminal): Coder may take it
+            }
+
+            Send(client, $"{OpenCommand}\n{string.Join('\n', full)}\n\n");
+            using var reader = new StreamReader(client, Encoding.UTF8);
+            return reader.ReadLine() == Done;
+        }
+        catch (Exception exception) when (exception is IOException or TimeoutException or UnauthorizedAccessException)
+        {
+            return false; // that window is closing: open a new one
+        }
+    }
+
+    /// <summary>The window whose open folder is <paramref name="folder"/>, if any.</summary>
+    private static string? WindowWithFolder(string prefix, string folder)
+    {
+        var wanted = Path.TrimEndingDirectorySeparator(folder);
+        foreach (var pipe in ListPipes(prefix))
+        {
+            if (Query(pipe) is { Folder.Length: > 0 } info
+                && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(info.Folder)), wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return pipe;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -197,11 +270,15 @@ public sealed class OpenRequestServer : IDisposable
     private readonly string _pipeName;
     private readonly Func<(long LastActive, string Folder)> _describe;
     private readonly Func<IReadOnlyList<string>, CancellationToken, Task> _openAndWait;
+    private readonly Func<IReadOnlyList<string>, Task> _open;
 
     /// <param name="describe">When the window was last active and its open folder (called on the pipe's thread).</param>
     /// <param name="openAndWait">Opens the files and completes when all are closed.</param>
-    public OpenRequestServer(string settingsPath, Func<(long LastActive, string Folder)> describe, Func<IReadOnlyList<string>, CancellationToken, Task> openAndWait)
+    /// <param name="open">Opens files and folders (plain <c>coder path</c>) and completes once they are open.</param>
+    public OpenRequestServer(string settingsPath, Func<(long LastActive, string Folder)> describe, Func<IReadOnlyList<string>, CancellationToken, Task> openAndWait,
+        Func<IReadOnlyList<string>, Task> open)
     {
+        _open = open;
         _pipeName = OpenRequests.PipePrefix(settingsPath) + Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture);
         _describe = describe;
         _openAndWait = openAndWait;
@@ -260,7 +337,7 @@ public sealed class OpenRequestServer : IDisposable
                     return;
                 }
 
-                if (command != "wait")
+                if (command is not ("wait" or "open"))
                 {
                     return;
                 }
@@ -271,7 +348,15 @@ public sealed class OpenRequestServer : IDisposable
                     paths.Add(path);
                 }
 
-                await _openAndWait(paths, _stop.Token);
+                if (command == "open")
+                {
+                    await _open(paths);
+                }
+                else
+                {
+                    await _openAndWait(paths, _stop.Token);
+                }
+
                 await writer.WriteLineAsync("done");
             }
             catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)

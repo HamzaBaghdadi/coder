@@ -100,6 +100,9 @@ public sealed record UserSettings
     /// <summary>The minimap draws words in their colors instead of one bar per line.</summary>
     public bool MinimapRenderCharacters { get; set; }
 
+    /// <summary>Each line's most severe problem shown at its end ("View: Toggle Error Lens").</summary>
+    public bool ErrorLens { get; set; } = true;
+
     /// <summary>The explorer selects (and opens the folders to) the file being edited.</summary>
     public bool ExplorerAutoReveal { get; set; } = true;
 

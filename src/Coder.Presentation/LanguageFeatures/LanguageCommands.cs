@@ -84,7 +84,7 @@ public sealed class LanguageCommands(
     }
 
     /// <summary>
-    /// Shift+Alt+O: sorts the file's imports and removes the unused ones, as its language server does it
+    /// Ctrl+Shift+O (or Shift+Alt+O): sorts the file's imports and removes the unused ones, as its language server does it
     /// (TypeScript and JavaScript, C#, and others that offer <c>source.organizeImports</c>).
     /// </summary>
     public async Task OrganizeImportsAsync()

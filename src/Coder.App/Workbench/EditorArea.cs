@@ -35,6 +35,7 @@ public sealed class EditorArea : Panel
             .Bind(CodeEditor.CursorBlinkingProperty, workbench, x => x.CursorBlinking)
             .Bind(CodeEditor.ShowMinimapProperty, workbench, x => x.IsMinimapVisible)
             .Bind(CodeEditor.MinimapRenderCharactersProperty, workbench, x => x.MinimapRendersCharacters)
+            .Bind(CodeEditor.ShowErrorLensProperty, workbench, x => x.IsErrorLensEnabled)
             .Bind(CodeEditor.StickyScrollProperty, workbench.StickyScroll, x => x.IsEnabled)
             .Bind(CodeEditor.SearchMatchesProperty, workbench.Find, x => x.Matches)
             .Bind(CodeEditor.CurrentSearchMatchProperty, workbench.Find, x => x.CurrentIndex);
