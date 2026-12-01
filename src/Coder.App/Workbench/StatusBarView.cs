@@ -131,8 +131,8 @@ public sealed class StatusBarView : Border
             },
         }.Bind(IsVisibleProperty, updates, x => x.IsReady);
         Avalonia.Automation.AutomationProperties.SetName(button, "Restart to Update");
-        ToolTip.SetTip(button, "A new version of Coder is downloaded. Restart to use it now, or it installs when you close Coder.");
-        updates.PropertyChanged += (_, _) => ToolTip.SetTip(button, $"Coder {updates.Version} is downloaded. Restart to use it now, or it installs when you close Coder.");
+        ToolTip.SetTip(button, "A new version of Semi Coder is downloaded. Restart to use it now, or it installs when you close Semi Coder.");
+        updates.PropertyChanged += (_, _) => ToolTip.SetTip(button, $"Semi Coder {updates.Version} is downloaded. Restart to use it now, or it installs when you close Semi Coder.");
         return button;
     }
 

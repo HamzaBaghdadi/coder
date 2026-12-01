@@ -95,9 +95,19 @@ public sealed class LanguageCommands(
         }
 
         var before = tab.Document.Version;
+
+        // TypeScript's server only sorts and merges in its organize action; removing the unused imports is its own action.
+        var removeUnused = await languages.SourceActionAsync(tab, "source.removeUnusedImports", CancellationToken.None);
+        if (removeUnused is not null)
+        {
+            await RunAsync(tab, removeUnused);
+        }
+
         if (await languages.SourceActionAsync(tab, "source.organizeImports", CancellationToken.None) is not { } action)
         {
-            notify($"The {tab.Language.DisplayName} language server can't organize imports.");
+            notify(removeUnused is not null
+                ? tab.Document.Version == before ? "Imports are already organized." : "Organized imports."
+                : $"The {tab.Language.DisplayName} language server can't organize imports.");
             return;
         }
 

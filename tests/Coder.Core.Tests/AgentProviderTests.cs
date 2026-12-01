@@ -73,7 +73,7 @@ public sealed class AgentProviderTests
         var (sent, body) = Assert.Single(handler.Requests);
         Assert.Equal("https://openrouter.ai/api/v1/chat/completions", sent.RequestUri!.ToString());
         Assert.Equal("Bearer sk-or-123", sent.Headers.Authorization!.ToString());
-        Assert.Equal("Coder", sent.Headers.GetValues("X-Title").Single());
+        Assert.Equal("Semi Coder", sent.Headers.GetValues("X-Title").Single());
         Assert.True(sent.Headers.Contains("HTTP-Referer"));
         using var json = JsonDocument.Parse(body);
         Assert.True(json.RootElement.GetProperty("stream").GetBoolean());

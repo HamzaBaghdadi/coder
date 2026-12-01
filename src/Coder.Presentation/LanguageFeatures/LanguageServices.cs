@@ -142,10 +142,20 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
         }
 
         var position = tab.Document.GetPosition(offset);
-        var lists = await Task.WhenAll(documents.Select(document =>
+        var lists = await Task.WhenAll(documents.Select(async document =>
         {
             Flush(document);
-            return Safely(() => document.Session.Client!.CompletionAsync(document.Path, position, triggerCharacter, cancellationToken));
+            var client = document.Session.Client!;
+            var list = await Safely(() => client.CompletionAsync(document.Path, position, triggerCharacter, cancellationToken));
+            if (list is null || !client.Capabilities.ResolvesCompletions)
+            {
+                return list;
+            }
+
+            return list with
+            {
+                Items = list.Items.Select(item => item with { Resolve = token => Safely(() => client.ResolveCompletionAsync(item, token)) }).ToList(),
+            };
         }));
 
         var answered = lists.OfType<CompletionList>().ToList();
@@ -184,9 +194,63 @@ public sealed class LanguageServices : ObservableObject, IAsyncDisposable
     public async Task<Location?> FindDefinitionAsync(EditorTabViewModel tab, int offset, CancellationToken cancellationToken)
     {
         var position = tab.Document.GetPosition(offset);
-        var locations = await RequestWithCompanionsAsync(tab, c => c.HasDefinition,
-            (client, path) => client.DefinitionAsync(path, position, cancellationToken), list => list is { Count: > 0 });
-        return locations is { Count: > 0 } ? locations[0] : null;
+        Location? import = null;
+        for (var attempt = 0; ; attempt++)
+        {
+            var locations = await RequestWithCompanionsAsync(tab, c => c.HasDefinition,
+                (client, path) => client.DefinitionAsync(path, position, cancellationToken), list => list is { Count: > 0 });
+            if (locations is not { Count: > 0 })
+            {
+                return import;
+            }
+
+            if (locations.FirstOrDefault(l => !IsImportIn(tab, l)) is { } found)
+            {
+                return found;
+            }
+
+            // Only the import in this file ("import { Button } from './button'"): TypeScript answers so while it is
+            // still loading the project, before it can resolve the module. Ask again for a few seconds; once the
+            // project is loaded, the answer is the declaration itself.
+            import ??= locations[0];
+            if (attempt >= DefinitionRetries)
+            {
+                return import;
+            }
+
+            await Task.Delay(DefinitionRetryDelay, cancellationToken);
+        }
+    }
+
+    private const int DefinitionRetries = 15;
+    private static readonly TimeSpan DefinitionRetryDelay = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>True when the location is on an import (or re-export) line of the tab's own file.</summary>
+    private static bool IsImportIn(EditorTabViewModel tab, Location location)
+    {
+        if (tab.FilePath is not { } path || !DocumentUri.PathComparer.Equals(Path.GetFullPath(location.Path), Path.GetFullPath(path))
+            || location.Range.Start.Line >= tab.Document.LineCount)
+        {
+            return false;
+        }
+
+        // The statement may span lines ("import {\n  Button,\n} from …"): look back to where it starts.
+        for (var line = location.Range.Start.Line; line >= 0 && line > location.Range.Start.Line - 30; line--)
+        {
+            var text = tab.Document.GetLineText(line).TrimStart();
+            if (text.StartsWith("import ", StringComparison.Ordinal) || text.StartsWith("import{", StringComparison.Ordinal)
+                || (text.StartsWith("export ", StringComparison.Ordinal) && text.Contains(" from ", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+
+            if (line < location.Range.Start.Line && (text.EndsWith(';') || text.Contains(" from ", StringComparison.Ordinal) || text.Length == 0))
+            {
+                return false; // another statement ended above
+            }
+        }
+
+        return false;
     }
 
     /// <summary>True when the active document's server offers a feature (to explain a missing one).</summary>

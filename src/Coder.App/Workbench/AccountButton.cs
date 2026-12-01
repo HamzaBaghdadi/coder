@@ -129,7 +129,7 @@ public sealed class AccountButton : Panel
         else if (!_sync.IsSignedIn)
         {
             content.Children.Add(Header(new Icon(Icons.Account, 28) { Foreground = Palette.TextSecondary }, "Not signed in", "Accounts"));
-            content.Children.Add(Text("Sign in with GitHub and your settings and extensions follow you to every machine you use Coder on.", Palette.TextSecondary));
+            content.Children.Add(Text("Sign in with GitHub and your settings and extensions follow you to every machine you use Semi Coder on.", Palette.TextSecondary));
             var signIn = new FlatButton
             {
                 Classes = { "primary" },

@@ -147,7 +147,7 @@ public sealed class ExtensionStoreTests : IDisposable
         var store = new ExtensionStore(ExtensionsFolder, _http);
         Assert.NotNull(store.Find("coder.error-lens"));
         var removed = Assert.Single(store.RemoveRetired());
-        Assert.Contains("Error Lens is now built into Coder", removed, StringComparison.Ordinal);
+        Assert.Contains("Error Lens is now built into Semi Coder", removed, StringComparison.Ordinal);
         Assert.Equal(["acme.keep"], store.Installed().Select(e => e.Id));
         Assert.Empty(store.RemoveRetired()); // nothing left to remove
     }

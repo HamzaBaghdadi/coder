@@ -5,7 +5,8 @@ using Coder.Core.Text;
 namespace Coder.Core.Emmet;
 
 /// <summary>How expansions are written: the indentation unit for nested lines.</summary>
-public sealed record EmmetOptions(string Indent = "\t");
+/// <param name="Jsx">For .jsx/.tsx: <c>className</c> and <c>htmlFor</c>, and empty elements closed as <c>&lt;img /&gt;</c>.</param>
+public sealed record EmmetOptions(string Indent = "\t", bool Jsx = false);
 
 /// <summary>An abbreviation found before the caret: where it starts on the line, and its text.</summary>
 public readonly record struct EmmetAbbreviation(int Start, string Text);
@@ -164,7 +165,8 @@ public static partial class EmmetEngine
     {
         options ??= new EmmetOptions();
         var line = textBefore[(textBefore.LastIndexOf('\n') + 1)..];
-        if (Extract(line) is not { } found || !IsMarkupContext(textBefore[..^found.Text.Length]))
+        // JSX: the caller has already checked that an element can go here (code around it decides, not tags).
+        if (Extract(line) is not { } found || (!options.Jsx && !IsMarkupContext(textBefore[..^found.Text.Length])))
         {
             return EmmetCompletions.None;
         }
@@ -186,7 +188,7 @@ public static partial class EmmetEngine
                 }
                 : null;
 
-        var abbreviationItem = IsValid(found.Text) ? Item(found.Text, found.Text, "!") : null;
+        var abbreviationItem = IsValid(found.Text) && (!options.Jsx || LooksLikeJsxMarkup(found.Text)) ? Item(found.Text, found.Text, "!") : null;
         var suggestions = new List<CompletionItem>();
         if (PlainName().IsMatch(found.Text))
         {
@@ -199,6 +201,30 @@ public static partial class EmmetEngine
         }
 
         return new EmmetCompletions(abbreviationItem, abbreviationItem is null ? suggestions : [abbreviationItem, .. suggestions]);
+    }
+
+    /// <summary>
+    /// In JSX an abbreviation competes with code: <c>count.toFixed</c> is a member access, <c>Card.Header</c> a
+    /// component's part, <c>total</c> a variable. Markup starts with <c>.</c> or <c>#</c>, an HTML tag
+    /// (<c>div.card</c>, <c>ul&gt;li*3</c>), or a component that isn't followed by a dot (<c>Button</c>).
+    /// </summary>
+    private static bool LooksLikeJsxMarkup(string abbreviation)
+    {
+        var end = 0;
+        while (end < abbreviation.Length && (char.IsAsciiLetterOrDigit(abbreviation[end]) || abbreviation[end] is '-' or ':'))
+        {
+            end++;
+        }
+
+        if (end == 0)
+        {
+            return true; // ".card", "#main", "(…)"
+        }
+
+        var name = abbreviation[..end];
+        return char.IsAsciiLetterUpper(name[0])
+            ? end == abbreviation.Length || abbreviation[end] != '.'
+            : EmmetSnippets.Tags.Contains(name) || EmmetSnippets.Html.ContainsKey(name);
     }
 
     private static bool IsAbbreviationChar(char c) =>

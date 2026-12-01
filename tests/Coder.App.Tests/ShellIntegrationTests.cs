@@ -5,7 +5,7 @@ using Microsoft.Win32;
 namespace Coder.App.Tests;
 
 /// <summary>
-/// The "coder" command and "Open with Coder", installed into a throwaway registry key and folder (never
+/// The "coder" command and "Open with Semi Coder", installed into a throwaway registry key and folder (never
 /// the real PATH or File Explorer menu).
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("windows")] // skipped elsewhere
@@ -59,7 +59,7 @@ public sealed class ShellIntegrationTests : IDisposable
         {
             using var verb = root.OpenSubKey($@"Software\Classes\{key}\Coder");
             Assert.NotNull(verb);
-            Assert.Equal("Open with Coder", verb.GetValue(null));
+            Assert.Equal("Open with Semi Coder", verb.GetValue(null));
             Assert.Equal($"\"{exe}\" {argument}", verb.OpenSubKey("command")!.GetValue(null));
         }
 
@@ -72,7 +72,7 @@ public sealed class ShellIntegrationTests : IDisposable
     }
 
     /// <summary>
-    /// "Set Up Coder": a command under another name (a rename removes the old scripts), each piece off on
+    /// "Set Up Semi Coder": a command under another name (a rename removes the old scripts), each piece off on
     /// its own, git's editor set and only cleared while it is still Coder's, and the choice remembered.
     /// </summary>
     [Fact]

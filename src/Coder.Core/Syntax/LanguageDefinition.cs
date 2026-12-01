@@ -47,6 +47,9 @@ public sealed class LanguageDefinition
     /// <summary>Markup that is also a template: Angular (and Vue) bindings, <c>{{ }}</c> and control flow blocks are colored as code.</summary>
     public bool TemplateSyntax { get; init; }
 
+    /// <summary>JavaScript/TypeScript with JSX (.jsx, .tsx): elements, attributes and <c>{ }</c> expressions are colored like HTML around code.</summary>
+    public bool Jsx { get; init; }
+
     /// <summary>Characters, besides letters and digits, allowed inside identifiers.</summary>
     public string ExtraIdentifierChars { get; init; } = "_";
 

@@ -8,7 +8,7 @@ namespace Coder.App.Services;
 public sealed class Windows11MenuException(string message) : Exception(message);
 
 /// <summary>
-/// "Open with Coder" in Windows 11's first right-click menu. Windows only shows commands there from apps
+/// "Open with Semi Coder" in Windows 11's first right-click menu. Windows only shows commands there from apps
 /// with a package identity, so Coder registers a small package "with external location" (as VS Code does):
 /// a manifest that points at Coder's own folder and declares the menu command, served by Coder.exe itself
 /// (<see cref="ExplorerMenuServer"/>). An unsigned package can only be registered with Developer Mode on.
@@ -122,7 +122,7 @@ public sealed class Windows11Menu
           </Capabilities>
           <Applications>
             <Application Id="Coder" Executable="{exeName}" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
-              <uap:VisualElements AppListEntry="none" DisplayName="Coder" Description="Coder" BackgroundColor="transparent"
+              <uap:VisualElements AppListEntry="none" DisplayName="Semi Coder" Description="Semi Coder" BackgroundColor="transparent"
                 Square150x150Logo="{LogoFile}" Square44x44Logo="{LogoFile}" />
               <Extensions>
                 <desktop4:Extension Category="windows.fileExplorerContextMenus">
@@ -140,7 +140,7 @@ public sealed class Windows11Menu
                 </desktop4:Extension>
                 <com:Extension Category="windows.comServer">
                   <com:ComServer>
-                    <com:ExeServer Executable="{exeName}" Arguments="{ExplorerMenuServer.Argument}" DisplayName="Coder">
+                    <com:ExeServer Executable="{exeName}" Arguments="{ExplorerMenuServer.Argument}" DisplayName="Semi Coder">
                       <com:Class Id="{CommandClassId}" />
                     </com:ExeServer>
                   </com:ComServer>

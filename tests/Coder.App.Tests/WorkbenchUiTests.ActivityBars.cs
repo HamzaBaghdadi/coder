@@ -38,12 +38,12 @@ public sealed partial class WorkbenchUiTests
             // On the outer edge opposite the primary bar; clicking Coder Agent opens the side bar, again closes it.
             Assert.Equal(["agent"], secondaryBar.Order);
             Assert.True(X(secondaryBar) > X(primary));
-            Button(window, "Coder Agent").Command!.Execute(null);
+            Button(window, "Semi Coder Agent").Command!.Execute(null);
             Assert.True(workbench.IsSecondarySideBarVisible);
             Dispatcher.UIThread.RunJobs();
             Assert.True(X(secondaryBar) > X(secondary), "the bar sits outside its side bar");
             Save(window, "activity-bars");
-            Button(window, "Coder Agent").Command!.Execute(null);
+            Button(window, "Semi Coder Agent").Command!.Execute(null);
             Assert.False(workbench.IsSecondarySideBarVisible);
 
             // "Top": across the top of the secondary side bar, inside it.

@@ -146,7 +146,7 @@ public sealed class TitleBar : Border
 
         items.Add(new Separator());
         items.Add(update);
-        items.Add(new MenuItem { Header = $"Coder {updates.CurrentVersion}", IsEnabled = false });
+        items.Add(new MenuItem { Header = $"Semi Coder {updates.CurrentVersion}", IsEnabled = false });
         return items;
     }
 

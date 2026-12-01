@@ -85,7 +85,7 @@ internal static class ProviderHttp
         var message = ErrorMessage(body);
         var meaning = status switch
         {
-            HttpStatusCode.Unauthorized => "The API key was refused. Check the key in Coder Agent's providers.",
+            HttpStatusCode.Unauthorized => "The API key was refused. Check the key in Semi Coder Agent's providers.",
             HttpStatusCode.Forbidden => "Access was denied for this key.",
             HttpStatusCode.PaymentRequired => "The account is out of credits.",
             HttpStatusCode.NotFound => "Not found: check the base URL and the model name.",
@@ -184,7 +184,7 @@ internal static class ProviderHttp
         }
         catch (JsonException exception)
         {
-            throw new AiProviderException($"{config.Name} sent a reply Coder could not read. Is {config.BaseUrl} the right address?", null, exception);
+            throw new AiProviderException($"{config.Name} sent a reply Semi Coder could not read. Is {config.BaseUrl} the right address?", null, exception);
         }
         catch (Exception exception) when (exception is IOException or HttpRequestException)
         {

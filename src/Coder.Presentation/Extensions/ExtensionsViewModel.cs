@@ -68,7 +68,7 @@ public sealed class ExtensionsViewModel : ObservableObject, IDisposable
 
     public bool HasSources => _sources.Count > 0;
 
-    /// <summary>"Themes from Open VSX", or "Themes from Open VSX and Coder".</summary>
+    /// <summary>"Themes from Open VSX", or "Themes from Open VSX and Semi Coder".</summary>
     public string SourcesLabel => $"Marketplace · {string.Join(" + ", _sources.Select(s => s.Name))}";
 
     public string Query

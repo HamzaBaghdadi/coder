@@ -83,8 +83,8 @@ public sealed class RunAndDebugView : DockPanel
                 run,
                 new TextBlock
                 {
-                    Text = "Press F5 to debug (Ctrl+F5 runs without debugging). Coder uses the folder's .coder/launch.json when it has one, "
-                        + "otherwise the debugger for the open file's language, such as C# for Coder's.",
+                    Text = "Press F5 to debug (Ctrl+F5 runs without debugging). Semi Coder uses the folder's .coder/launch.json when it has one, "
+                        + "otherwise the debugger for the open file's language, such as C# for Semi Coder's.",
                     Foreground = Palette.TextSecondary,
                     TextWrapping = TextWrapping.Wrap,
                 },

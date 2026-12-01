@@ -9,9 +9,9 @@ namespace Coder.App.Tests;
 
 public sealed partial class WorkbenchUiTests
 {
-    /// <summary>Organize Imports (Shift+Alt+O) with the real TypeScript server: imports sorted the way the server does it.</summary>
+    /// <summary>Organize Imports (Ctrl+Shift+O) with the real TypeScript server: unused imports removed, the rest sorted.</summary>
     [AvaloniaFact]
-    public async Task Organize_imports_sorts_imports_with_the_language_server()
+    public async Task Organize_imports_sorts_and_removes_unused_imports_with_the_language_server()
     {
         var managed = new ManagedServers([], TestServersFolder);
         if (!managed.CanInstall && managed.Find(ManagedTools.TypeScriptServer) is null)
@@ -39,14 +39,16 @@ public sealed partial class WorkbenchUiTests
             var organize = workbench.Commands.Get(CommandIds.OrganizeImports);
             Assert.Equal("Ctrl+Shift+O", organize.KeyBinding);
             Assert.Equal(["Shift+Alt+O"], organize.AlternateKeyBindings);
-            await WaitUntil(() =>
+            // Until the server has loaded the project it may have nothing to offer: try again, one run at a time.
+            for (var attempt = 0; attempt < 60 && !tab.Document.GetText().StartsWith("import { alpha, beta } from './lib';", StringComparison.Ordinal); attempt++)
             {
-                _ = workbench.Commands.ExecuteAsync(CommandIds.OrganizeImports);
+                await workbench.Commands.ExecuteAsync(CommandIds.OrganizeImports);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                return tab.Document.GetText().StartsWith("import { alpha, beta } from './lib';", StringComparison.Ordinal);
-            }, () => tab.Document.GetText() + " | " + workbench.StatusBar.Message, seconds: 60);
+                await Task.Delay(500, TestContext.Current.CancellationToken);
+            }
 
-            Assert.Contains("import { unused } from './other';", tab.Document.GetText(), StringComparison.Ordinal); // TypeScript decides what is unused; this version keeps it
+            // Sorted, the unused import removed, the blank line before the code kept.
+            Assert.Equal("import { alpha, beta } from './lib';\n\nconsole.log(alpha, beta);\n", tab.Document.GetText().ReplaceLineEndings("\n"));
         }
         finally
         {

@@ -425,7 +425,7 @@ public sealed class ExtensionHost : IAsyncDisposable
         {
             var allowed = await _dialogs.ConfirmAsync(
                 $"Allow {extension.DisplayName} to run on this computer?",
-                $"{extension.DisplayName} (by {extension.Publisher}) includes a program. Coder starts it and lets it read and edit your open files, show changes for you to accept, open terminals and run commands. Only allow extensions you trust.",
+                $"{extension.DisplayName} (by {extension.Publisher}) includes a program. Semi Coder starts it and lets it read and edit your open files, show changes for you to accept, open terminals and run commands. Only allow extensions you trust.",
                 "Allow");
             _trust.Set(extension, allowed);
             return allowed;

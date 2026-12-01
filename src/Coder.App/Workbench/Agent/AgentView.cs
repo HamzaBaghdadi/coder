@@ -105,18 +105,30 @@ public sealed class AgentView : DockPanel, IPathDropTarget
                 }),
             },
         }.Bind(IsVisibleProperty, agent, x => x.HasMessages);
+        // Following the reply as it streams, until the user scrolls up: then the view stays where they put it,
+        // and follows again once they're back at the bottom. The wheel is the clearest sign (the reply grows in
+        // the same moments, so extent changes alone can't tell a user's scroll from the reply's).
+        _scroller.AddHandler(PointerWheelChangedEvent, (_, e) =>
+        {
+            if (e.Delta.Y > 0)
+            {
+                _stickToBottom = false;
+            }
+        }, RoutingStrategies.Tunnel, handledEventsToo: true);
         _scroller.ScrollChanged += (_, e) =>
         {
-            if (e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0)
+            if (e.OffsetDelta.Y < 0 && e.ExtentDelta.Y == 0 && e.ViewportDelta.Y == 0)
             {
-                if (_stickToBottom)
-                {
-                    _scroller.ScrollToEnd();
-                }
+                _stickToBottom = false; // dragged the scroll bar up, Page Up…
             }
-            else if (e.OffsetDelta.Y != 0)
+            else if (e.OffsetDelta.Y > 0 && !_stickToBottom)
             {
                 _stickToBottom = _scroller.Offset.Y >= _scroller.Extent.Height - _scroller.Viewport.Height - BottomSnap;
+            }
+
+            if ((e.ExtentDelta.Y != 0 || e.ViewportDelta.Y != 0) && _stickToBottom)
+            {
+                _scroller.ScrollToEnd();
             }
         };
         agent.Items.CollectionChanged += (_, e) =>
@@ -641,7 +653,7 @@ public sealed class AgentView : DockPanel, IPathDropTarget
             Children =
             {
                 new Icon(Icons.Sparkle, 36) { Foreground = Palette.AccentBright, HorizontalAlignment = HorizontalAlignment.Center },
-                new TextBlock { Text = "Coder Agent", Classes = { "title" }, HorizontalAlignment = HorizontalAlignment.Center },
+                new TextBlock { Text = "Semi Coder Agent", Classes = { "title" }, HorizontalAlignment = HorizontalAlignment.Center },
                 new TextBlock
                 {
                     Text = "Ask about your code, or ask for a change. The agent reads and searches the open folder; every edit comes to you as a diff to accept, and every command waits for your OK.",

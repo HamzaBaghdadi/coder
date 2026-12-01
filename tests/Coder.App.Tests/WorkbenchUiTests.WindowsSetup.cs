@@ -11,7 +11,7 @@ namespace Coder.App.Tests;
 public sealed partial class WorkbenchUiTests
 {
     /// <summary>
-    /// "Set Up Coder" (first start after installing): every choice is a checkbox, the command's name can
+    /// "Set Up Semi Coder" (first start after installing): every choice is a checkbox, the command's name can
     /// be changed (only characters a file name allows), and Apply sets up exactly what was chosen. Uses a
     /// throwaway registry key and folder, never the real PATH or File Explorer menu.
     /// </summary>

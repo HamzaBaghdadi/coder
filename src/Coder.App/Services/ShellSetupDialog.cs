@@ -9,7 +9,7 @@ using Coder.Presentation.Services;
 namespace Coder.App.Services;
 
 /// <summary>
-/// "Set Up Coder": how Coder fits into Windows. Shown on the first start after installing (Velopack's
+/// "Set Up Semi Coder": how Coder fits into Windows. Shown on the first start after installing (Velopack's
 /// installer has no options page) and from the command palette. Every choice is optional.
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -29,7 +29,7 @@ internal static class ShellSetupDialog
             var typed = string.IsNullOrWhiteSpace(name.Text) ? ShellOptions.DefaultCommandName : name.Text.Trim();
             var other = Coder.Core.Lsp.ExecutableLocator.Find(typed);
             nameHint.Text = other is not null && !other.StartsWith(shell.BinFolder, StringComparison.OrdinalIgnoreCase)
-                ? $"Another \"{typed}\" is already on PATH ({other}); it would run instead of Coder."
+                ? $"Another \"{typed}\" is already on PATH ({other}); it would run instead of Semi Coder."
                 : $"Then \"{typed} .\" opens the current folder, \"{typed} file.ts\" a file, and \"{typed} --wait file\" waits until you close it.";
             nameHint.Foreground = other is not null && !other.StartsWith(shell.BinFolder, StringComparison.OrdinalIgnoreCase) ? Palette.Warning : Palette.TextMuted;
         }
@@ -53,7 +53,7 @@ internal static class ShellSetupDialog
         command.IsCheckedChanged += (_, _) => UpdateName();
         UpdateName();
 
-        var menu = new CheckBox { Content = "Add \"Open with Coder\" to File Explorer's right-click menu", IsChecked = current.ExplorerMenu };
+        var menu = new CheckBox { Content = "Add \"Open with Semi Coder\" to File Explorer's right-click menu", IsChecked = current.ExplorerMenu };
         var modern = new CheckBox
         {
             Content = "Show it in the first menu of Windows 11, not only under \"Show more options\"",
@@ -65,13 +65,13 @@ internal static class ShellSetupDialog
         menu.IsCheckedChanged += (_, _) => UpdateModern();
         UpdateModern();
         var modernHint = Hint(modernSupported
-            ? "Windows 11 only shows packaged apps there, so Coder registers a small package for it."
+            ? "Windows 11 only shows packaged apps there, so Semi Coder registers a small package for it."
             : Environment.OSVersion.Version.Build < 22000
                 ? "Windows 11 only."
-                : "Needs Developer Mode (Settings > System > For developers) until Coder's package is signed.");
+                : "Needs Developer Mode (Settings > System > For developers) until Semi Coder's package is signed.");
         modernHint.Margin = new Thickness(Spacing.XL + 28, 0, 0, 0);
 
-        var git = new CheckBox { Content = "Use Coder as git's editor", IsChecked = current.GitEditor && gitInstalled, IsEnabled = gitInstalled };
+        var git = new CheckBox { Content = "Use Semi Coder as git's editor", IsChecked = current.GitEditor && gitInstalled, IsEnabled = gitInstalled };
         var gitHint = Hint(gitInstalled
             ? "Commit messages open in a tab, and \"git rebase -i\" opens the Interactive Rebase view; git goes on once you close it."
             : "git isn't installed.");
@@ -104,8 +104,8 @@ internal static class ShellSetupDialog
             ? new DialogChoice<bool>[] { new("Skip", false), new("Apply", true, IsPrimary: true) }
             : [new("Cancel", false), new("Apply", true, IsPrimary: true)];
         var apply = await new MessageDialog<bool>(
-            firstRun ? "Set Up Coder" : "Coder in Windows",
-            "Choose how Coder fits into Windows. You can change this any time: \"Set Up Coder in Windows\" in the command palette.",
+            firstRun ? "Set Up Semi Coder" : "Semi Coder in Windows",
+            "Choose how Semi Coder fits into Windows. You can change this any time: \"Set Up Semi Coder in Windows\" in the command palette.",
             choices, cancelResult: false, body, width: 560).ShowAsync(owner);
 
         if (!apply && !firstRun)
@@ -129,7 +129,7 @@ internal static class ShellSetupDialog
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or System.Security.SecurityException)
         {
-            return $"Coder couldn't be set up in Windows: {exception.Message}";
+            return $"Semi Coder couldn't be set up in Windows: {exception.Message}";
         }
     }
 

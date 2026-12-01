@@ -60,7 +60,7 @@ internal static class ExtensionIcons
     private static HttpClient CreateHttp()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Coder/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SemiCoder/1.0");
         return http;
     }
 }

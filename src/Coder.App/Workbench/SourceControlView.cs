@@ -165,7 +165,7 @@ public sealed class SourceControlView : DockPanel
 
         var noRepository = EmptyState(Icons.SourceControl, GitRepository.IsGitInstalled
                 ? "The open folder is not in a git repository yet."
-                : "Git was not found. Install git and restart Coder to use Source Control.")
+                : "Git was not found. Install git and restart Semi Coder to use Source Control.")
             .Bind(IsVisibleProperty, sourceControl, x => x.HasRepository, has => !has);
         var initialize = new FlatButton
         {

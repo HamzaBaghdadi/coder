@@ -241,17 +241,17 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     }
 
     /// <summary>
-    /// "Shell Command: Install 'coder' Command in PATH" (and "Open with Coder" in File Explorer), like VS
+    /// "Shell Command: Install 'coder' Command in PATH" (and "Open with Semi Coder" in File Explorer), like VS
     /// Code's; the installer does it too. Only where the app provides it (Windows).
     /// </summary>
-    /// <param name="configure">Shows "Set Up Coder in Windows" (every choice) and returns what to tell the user, or null.</param>
+    /// <param name="configure">Shows "Set Up Semi Coder in Windows" (every choice) and returns what to tell the user, or null.</param>
     public void EnableShellIntegration(IShellIntegration shell, Func<Task<string?>>? configure = null)
     {
-        Register(CommandIds.InstallShellCommand, "Shell Command", "Install 'coder' Command in PATH and 'Open with Coder'", null, () => StatusBar.Message = shell.Install());
-        Register(CommandIds.UninstallShellCommand, "Shell Command", "Uninstall 'coder' Command from PATH and 'Open with Coder'", null, () => StatusBar.Message = shell.Uninstall());
+        Register(CommandIds.InstallShellCommand, "Shell Command", "Install 'coder' Command in PATH and 'Open with Semi Coder'", null, () => StatusBar.Message = shell.Install());
+        Register(CommandIds.UninstallShellCommand, "Shell Command", "Uninstall 'coder' Command from PATH and 'Open with Semi Coder'", null, () => StatusBar.Message = shell.Uninstall());
         if (configure is not null)
         {
-            Register(CommandIds.ConfigureShellIntegration, "Preferences", "Set Up Coder in Windows (Command, Explorer Menu, Git Editor)…", null, async () =>
+            Register(CommandIds.ConfigureShellIntegration, "Preferences", "Set Up Semi Coder in Windows (Command, Explorer Menu, Git Editor)…", null, async () =>
             {
                 if (await configure() is { } message)
                 {
@@ -383,7 +383,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         _agentServices = services;
         _agentWorkspace = workspace;
         Agent = new Coder.Presentation.Agent.AgentViewModel(services, workspace, Settings);
-        Register(CommandIds.AgentFocus, "Coder Agent", "Open Chat", "Ctrl+Alt+I", ShowAgent);
+        Register(CommandIds.AgentFocus, "Semi Coder Agent", "Open Chat", "Ctrl+Alt+I", ShowAgent);
         Register(CommandIds.AgentHistory, "Chat", "Show Chat History", null, () =>
         {
             var chat = VisibleChat();
@@ -407,22 +407,22 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
                 chat.Focus();
             }
         });
-        Register(CommandIds.AgentNewChat, "Coder Agent", "New Chat", null, () =>
+        Register(CommandIds.AgentNewChat, "Semi Coder Agent", "New Chat", null, () =>
         {
             ShowAgent();
             Agent.NewChat();
         });
-        Register(CommandIds.AgentPickModel, "Coder Agent", "Select Model…", null, () =>
+        Register(CommandIds.AgentPickModel, "Semi Coder Agent", "Select Model…", null, () =>
         {
             ShowAgent();
             return Agent.ShowModelPickerAsync();
         });
-        Register(CommandIds.AgentManageProviders, "Coder Agent", "Manage Providers and API Keys", null, () =>
+        Register(CommandIds.AgentManageProviders, "Semi Coder Agent", "Manage Providers and API Keys", null, () =>
         {
             ShowAgent();
             Agent.IsProvidersOpen = true;
         });
-        Register(CommandIds.AgentAddActiveFile, "Coder Agent", "Add Active File to Chat", null, async () =>
+        Register(CommandIds.AgentAddActiveFile, "Semi Coder Agent", "Add Active File to Chat", null, async () =>
         {
             if (Editors.ActiveTab?.FilePath is { } path)
             {
@@ -430,7 +430,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
                 await Agent.AddPathsAsync([path]);
             }
         });
-        Register(CommandIds.PickInlineSuggestionsModel, "Coder Agent", "Select Inline Suggestions Model…", null, PickInlineSuggestionsModelAsync);
+        Register(CommandIds.PickInlineSuggestionsModel, "Semi Coder Agent", "Select Inline Suggestions Model…", null, PickInlineSuggestionsModelAsync);
 
         // Keys, providers and the agent's model decide where suggestions come from.
         void Refresh()
@@ -496,7 +496,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         return model.Length == 0 ? null : new(provider.CreateClient(), model, $"{provider.FindModel(model)?.DisplayName ?? model} · {provider.Config.Name}");
     }
 
-    /// <summary>Picks the model for inline suggestions in the palette ("Same as Coder Agent" first).</summary>
+    /// <summary>Picks the model for inline suggestions in the palette ("Same as Semi Coder Agent" first).</summary>
     public Task PickInlineSuggestionsModelAsync()
     {
         if (Agent is not { } agent)
@@ -513,7 +513,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             Sync?.NotifyLocalChange();
         }
 
-        var same = new PaletteItem("Same as Coder Agent", agent.ModelLabel, Settings.InlineSuggestionsProvider.Length == 0 ? "current" : null, () =>
+        var same = new PaletteItem("Same as Semi Coder Agent", agent.ModelLabel, Settings.InlineSuggestionsProvider.Length == 0 ? "current" : null, () =>
         {
             Select(string.Empty, string.Empty);
             return Task.CompletedTask;
@@ -648,7 +648,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
     {
         get
         {
-            var parts = new[] { Editors.ActiveTab?.Title, Explorer.HasFolder ? Path.GetFileName(Explorer.RootPath) : null, "Coder" };
+            var parts = new[] { Editors.ActiveTab?.Title, Explorer.HasFolder ? Path.GetFileName(Explorer.RootPath) : null, "Semi Coder" };
             return string.Join(" — ", parts.Where(part => !string.IsNullOrEmpty(part)));
         }
     }
@@ -843,7 +843,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             () => ActivityBarLocation, value => ActivityBarLocation = value) { Keywords = "layout icons" },
         new NumberSetting("Appearance", "Side Bar Default Width", "The width, in pixels, that double-clicking the side bar's edge returns it to.",
             () => Settings.SideBarDefaultWidth, value => { Settings.SideBarDefaultWidth = value; Sync?.NotifyLocalChange(); }, 170, 800) { Keywords = "layout sidebar size" },
-        new NumberSetting("Appearance", "Secondary Side Bar Default Width", "The width, in pixels, Coder Agent's side bar opens at, and what double-clicking its edge returns it to.",
+        new NumberSetting("Appearance", "Secondary Side Bar Default Width", "The width, in pixels, Semi Coder Agent's side bar opens at, and what double-clicking its edge returns it to.",
             () => SecondarySideBarDefaultWidth, value => SecondarySideBarDefaultWidth = value, 240, 900) { Keywords = "layout agent chat size secondary" },
 
         new ChoiceSetting("Editor", "Font Family", "The font code is shown in, in the editor. Default uses the first installed of JetBrains Mono, Cascadia Code, Fira Code, Consolas.",
@@ -880,12 +880,12 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             () => StickyScroll.IsEnabled, value => StickyScroll.IsEnabled = value) { Keywords = "scope header pinned outline" },
         new ToggleSetting("Editor", "Inline Blame", "Who last changed the current line, and when, shown at the end of it.",
             () => SourceControl.Blame.IsInlineEnabled, value => SourceControl.Blame.IsInlineEnabled = value) { Keywords = "git author" },
-        new ToggleSetting("Editor", "Inline Suggestions", "AI code suggestions in gray after the caret while you type, from Coder Agent's providers. Tab accepts, Ctrl+Right accepts the next word, Esc dismisses.",
+        new ToggleSetting("Editor", "Inline Suggestions", "AI code suggestions in gray after the caret while you type, from Semi Coder Agent's providers. Tab accepts, Ctrl+Right accepts the next word, Esc dismisses.",
             () => InlineSuggestions.IsEnabled, value => InlineSuggestions.IsEnabled = value) { Keywords = "ai copilot autocomplete ghost text completion agent" },
         new NumberSetting("Editor", "Inline Suggestions: Delay", "How long typing must pause, in milliseconds, before a suggestion is asked for.",
             () => InlineSuggestions.Delay.TotalMilliseconds, value => { InlineSuggestions.Delay = TimeSpan.FromMilliseconds(value); Sync?.NotifyLocalChange(); }, 0, 5000) { Keywords = "ai copilot debounce" },
-        new ActionSetting("Editor", "Inline Suggestions: Model", "The model suggestions come from. A small, fast model answers sooner; by default it is Coder Agent's.",
-            () => Settings.InlineSuggestionsProvider.Length == 0 ? $"Same as Coder Agent ({InlineSuggestions.ModelLabel})" : InlineSuggestions.ModelLabel,
+        new ActionSetting("Editor", "Inline Suggestions: Model", "The model suggestions come from. A small, fast model answers sooner; by default it is Semi Coder Agent's.",
+            () => Settings.InlineSuggestionsProvider.Length == 0 ? $"Same as Semi Coder Agent ({InlineSuggestions.ModelLabel})" : InlineSuggestions.ModelLabel,
             () => "Change Model…",
             PickInlineSuggestionsModelAsync) { Keywords = "ai copilot provider openrouter ollama freellmapi" },
 
@@ -1839,8 +1839,8 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         {
             GpuAcceleration = !GpuAcceleration;
             StatusBar.Message = _gpuAcceleration
-                ? "GPU acceleration on (smoother scrolling). Restart Coder to apply."
-                : "GPU acceleration off (lower memory use). Restart Coder to apply.";
+                ? "GPU acceleration on (smoother scrolling). Restart Semi Coder to apply."
+                : "GPU acceleration off (lower memory use). Restart Semi Coder to apply.";
         });
         Register(CommandIds.ZoomIn, "View", "Zoom In", "Ctrl+OemPlus", () => EditorFontSize += 1);
         Register(CommandIds.ZoomOut, "View", "Zoom Out", "Ctrl+OemMinus", () => EditorFontSize -= 1);
@@ -1855,7 +1855,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
         Register(CommandIds.FindReferences, "Go", "Find All References", "Shift+F12", FindReferencesAsync);
         Register(CommandIds.NextReference, "Go", "Next Reference", "F4", () => References.StepAsync(1));
         Register(CommandIds.PreviousReference, "Go", "Previous Reference", "Shift+F4", () => References.StepAsync(-1));
-        Register(CommandIds.ToggleInlineSuggestions, "Coder Agent", "Toggle Inline Suggestions", null, () =>
+        Register(CommandIds.ToggleInlineSuggestions, "Semi Coder Agent", "Toggle Inline Suggestions", null, () =>
         {
             // On but without a model: the indicator's click picks one instead of turning suggestions off.
             if (InlineSuggestions.IsEnabled && InlineSuggestions.Status == Coder.Presentation.Agent.InlineSuggestionStatus.NoModel && Agent is not null)
@@ -1867,7 +1867,7 @@ public sealed partial class WorkbenchViewModel : ObservableObject, IAsyncDisposa
             StatusBar.Message = InlineSuggestions.IsEnabled ? "Inline suggestions on" : "Inline suggestions off";
             return Task.CompletedTask;
         });
-        Register(CommandIds.TriggerInlineSuggestion, "Coder Agent", "Trigger Inline Suggestion", null,InlineSuggestions.TriggerAsync);
+        Register(CommandIds.TriggerInlineSuggestion, "Semi Coder Agent", "Trigger Inline Suggestion", null,InlineSuggestions.TriggerAsync);
         Register(CommandIds.ToggleInlayHints, "View", "Toggle Inlay Hints", null, () =>
         {
             InlayHints.IsEnabled = !InlayHints.IsEnabled;

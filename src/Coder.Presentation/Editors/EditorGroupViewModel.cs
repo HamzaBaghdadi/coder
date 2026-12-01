@@ -199,17 +199,66 @@ public sealed class EditorGroupViewModel(IFileSystem fileSystem, IDialogService 
     public Func<EditorTabViewModel, bool, Task>? BeforeSave { get; set; }
 
     /// <summary>Gives a tab its indentation: the defaults, or what its text uses when detection is on.</summary>
+    /// <summary>
+    /// A file's indentation, strongest first: .editorconfig; the file's own (when it has some); for a file without
+    /// any yet, the project's (Prettier's settings, else the files beside it); the user's settings. .editorconfig
+    /// also sets the line endings, and a still-empty file's charset.
+    /// </summary>
     public void ApplyOptions(EditorTabViewModel tab)
     {
         var options = DefaultOptions() with { AutoClosePairs = tab.Editor.Options.AutoClosePairs };
-        if (DetectIndentation() && Coder.Core.Editing.Indentation.Detect(tab.Document) is { } detected)
+        var config = tab.FilePath is { } path ? EditorConfigFor(path) : new Coder.Core.Editing.EditorConfigProperties();
+        tab.EditorConfig = config;
+
+        if (config.InsertSpaces is { } spaces)
+        {
+            options = options with { InsertSpaces = spaces, TabSize = config.IndentSize ?? options.TabSize };
+        }
+        else if (DetectIndentation() && Coder.Core.Editing.Indentation.Detect(tab.Document) is { } detected)
         {
             options = options with { InsertSpaces = detected.InsertSpaces, TabSize = detected.InsertSpaces ? detected.TabSize : options.TabSize };
+        }
+        else if (DetectIndentation() && tab.FilePath is { } file && ProjectIndentationFor(file) is { } project)
+        {
+            options = options with { InsertSpaces = project.InsertSpaces, TabSize = project.TabSize };
+        }
+
+        if (config.InsertSpaces is null && config.IndentSize is { } size)
+        {
+            options = options with { TabSize = size };
+        }
+
+        if (config.EndOfLine is { } endOfLine)
+        {
+            tab.Document.LineEnding = endOfLine; // written that way from the next save
+        }
+
+        if (config.Charset is { } charset && tab.Document.Length == 0 && Charset(charset) is { } encoding)
+        {
+            tab.Encoding = encoding; // only a new file: an existing one keeps the encoding it was read with
         }
 
         tab.Editor.Options = options;
         tab.NotifyOptionsChanged();
     }
+
+    /// <summary>What .editorconfig says about a file (replaceable for tests).</summary>
+    public Func<string, Coder.Core.Editing.EditorConfigProperties> EditorConfigFor { get; set; } = SharedEditorConfig.Resolve;
+
+    /// <summary>The project's indentation for a file that has none of its own yet.</summary>
+    public Func<string, (bool InsertSpaces, int TabSize)?> ProjectIndentationFor { get; set; } = Coder.Core.Editing.ProjectIndentation.Guess;
+
+    private static readonly Coder.Core.Editing.EditorConfig SharedEditorConfig = new();
+
+    private static Encoding? Charset(string charset) => charset switch
+    {
+        "utf-8" => new UTF8Encoding(false),
+        "utf-8-bom" => new UTF8Encoding(true),
+        "utf-16le" => new UnicodeEncoding(bigEndian: false, byteOrderMark: true),
+        "utf-16be" => new UnicodeEncoding(bigEndian: true, byteOrderMark: true),
+        "latin1" => Encoding.Latin1,
+        _ => null,
+    };
 
     /// <summary>The indentation settings changed: every open document takes them again.</summary>
     public void ReapplyOptions()
@@ -238,7 +287,16 @@ public sealed class EditorGroupViewModel(IFileSystem fileSystem, IDialogService 
         }
 
         await fileSystem.WriteTextAsync(path, tab.Document.GetTextForSave(), tab.Encoding);
+        var moved = tab.FilePath is null || !Coder.Core.Lsp.DocumentUri.PathComparer.Equals(tab.FilePath, path);
         tab.FilePath = path;
+        if (string.Equals(Path.GetFileName(path), Coder.Core.Editing.EditorConfig.FileName, StringComparison.OrdinalIgnoreCase))
+        {
+            ReapplyOptions(); // the project's style changed: open files follow it at once
+        }
+        else if (moved)
+        {
+            ApplyOptions(tab); // saved somewhere else: that place's .editorconfig applies
+        }
         tab.Document.MarkSaved();
         Saved?.Invoke(this, tab);
         await RefreshPreviewsAsync(path);

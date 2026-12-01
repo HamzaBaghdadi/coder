@@ -64,8 +64,8 @@ public sealed class AssistantMessageItem : ChatItem
     private bool _isStreaming = true;
     private IReadOnlyList<ChatBlock>? _blocks;
 
-    /// <summary>Who replies, shown above the reply ("Coder Agent", or the coding agent's name).</summary>
-    public string Author { get; init; } = "Coder Agent";
+    /// <summary>Who replies, shown above the reply ("Semi Coder Agent", or the coding agent's name).</summary>
+    public string Author { get; init; } = "Semi Coder Agent";
 
     /// <summary>The reply's Markdown, without reasoning.</summary>
     public string Text => _text;

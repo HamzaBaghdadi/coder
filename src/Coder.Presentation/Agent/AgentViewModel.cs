@@ -185,7 +185,7 @@ public sealed partial class AgentViewModel : ObservableObject
     public bool HasMessages => Items.Count > 0;
 
     /// <summary>Who replies: the picked coding agent, else Coder Agent.</summary>
-    private string Author => SelectedAgent?.Name ?? (IsLockedToAgent ? Options.Title : "Coder Agent");
+    private string Author => SelectedAgent?.Name ?? (IsLockedToAgent ? Options.Title : "Semi Coder Agent");
 
     /// <summary>The providers page (keys, addresses) shows instead of the chat.</summary>
     public bool IsProvidersOpen
@@ -542,7 +542,7 @@ public sealed partial class AgentViewModel : ObservableObject
 
     /// <summary>Lists every provider's models in the palette (after fetching them), plus a way to type any model id.</summary>
     public Task ShowModelPickerAsync() => ShowModelPickerAsync(
-        _workspace.AgentServers.Count > 0 ? "Pick an agent or a model for Coder Agent (or type a model id)" : "Pick a model for Coder Agent (or type a model id)",
+        _workspace.AgentServers.Count > 0 ? "Pick an agent or a model for Semi Coder Agent (or type a model id)" : "Pick a model for Semi Coder Agent (or type a model id)",
         _providerId, Model, SelectModel, AgentRows());
 
     /// <summary>The model picker for another use (inline suggestions): its title, the current choice, what picking does and rows to add first.</summary>
@@ -586,7 +586,7 @@ public sealed partial class AgentViewModel : ObservableObject
         }
 
         rows.InsertRange(0, extraRows ?? []);
-        rows.Add(new PaletteItem("Manage providers and API keys…", "Coder Agent", null, () => OpenProviders()));
+        rows.Add(new PaletteItem("Manage providers and API keys…", "Semi Coder Agent", null, () => OpenProviders()));
         var ready = Providers.Where(p => p.IsReady).ToList();
         _workspace.Palette.Pick(new PickProvider(title, query =>
         {

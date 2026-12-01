@@ -7,7 +7,7 @@ namespace Coder.Core.Syntax;
 /// It is deliberately approximate (no parsing): good coloring at a tiny, predictable cost per line.
 /// State that crosses lines (block comments, multi-line strings) flows through <see cref="LexState"/>.
 /// </summary>
-public sealed class LineLexer
+public sealed partial class LineLexer
 {
     private const string Operators = "+-*/%=<>!&|^~?:";
     private const string Punctuation = "()[]{};,.";
@@ -33,6 +33,11 @@ public sealed class LineLexer
         if (_markup is not null)
         {
             return _markup.Tokenize(line, state, tokens); // HTML, XML: tags, attributes and templates
+        }
+
+        if (_language.Jsx)
+        {
+            return TokenizeJsx(line, state, tokens); // .jsx, .tsx: code with elements in it
         }
 
         var i = 0;

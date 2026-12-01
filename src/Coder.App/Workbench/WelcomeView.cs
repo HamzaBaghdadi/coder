@@ -45,7 +45,7 @@ public sealed class WelcomeView : Border
                         GlowingLogo(88),
                         new TextBlock
                         {
-                            Text = "Coder",
+                            Text = "Semi Coder",
                             FontSize = Typography.DisplaySize,
                             FontWeight = Typography.Strong,
                             Foreground = Palette.TextPrimary,

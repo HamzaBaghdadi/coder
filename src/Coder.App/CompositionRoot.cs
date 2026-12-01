@@ -125,19 +125,19 @@ public static class CompositionRoot
     private static HttpClient CreateAgentHttp()
     {
         var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Coder/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SemiCoder/1.0");
         return http;
     }
 
     private static HttpClient CreateHttp()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Coder/0.1");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("SemiCoder/1.0");
         return http;
     }
 
     /// <summary>
-    /// "Set Up Coder in Windows": the terminal command (and its name), File Explorer's menu, git's editor.
+    /// "Set Up Semi Coder in Windows": the terminal command (and its name), File Explorer's menu, git's editor.
     /// Asked on the first start after installing.
     /// </summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]

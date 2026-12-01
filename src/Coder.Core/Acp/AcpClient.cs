@@ -110,13 +110,13 @@ public sealed class AcpClient : IAsyncDisposable
                 ["fs"] = new JsonObject { ["readTextFile"] = false, ["writeTextFile"] = false },
                 ["terminal"] = false,
             },
-            ["clientInfo"] = new JsonObject { ["name"] = "coder", ["title"] = "Coder", ["version"] = version },
+            ["clientInfo"] = new JsonObject { ["name"] = "coder", ["title"] = "Semi Coder", ["version"] = version },
         }, cancellationToken).ConfigureAwait(false);
 
         var agreed = result.TryGetProperty("protocolVersion", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : AcpProtocol.Version;
         if (agreed != AcpProtocol.Version)
         {
-            throw new AcpException($"The agent speaks version {agreed} of the Agent Client Protocol; Coder speaks version {AcpProtocol.Version}.");
+            throw new AcpException($"The agent speaks version {agreed} of the Agent Client Protocol; Semi Coder speaks version {AcpProtocol.Version}.");
         }
 
         if (result.TryGetProperty("agentInfo", out var info) && AcpJson.String(info, "name") is { } name)

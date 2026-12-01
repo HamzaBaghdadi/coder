@@ -55,6 +55,15 @@ public sealed record CompletionItem
 
     public bool Preselect { get; init; }
 
+    /// <summary>The item as the server sent it, sent back as is to resolve it.</summary>
+    public System.Text.Json.JsonElement? Raw { get; init; }
+
+    /// <summary>
+    /// Asks the server for the rest of the item (TypeScript adds an auto-import's edit only then); null when the
+    /// server doesn't resolve items.
+    /// </summary>
+    public Func<CancellationToken, Task<CompletionItem?>>? Resolve { get; init; }
+
     public string FilterKey => FilterText ?? Label;
 
     public string SortKey => SortText ?? Label;
@@ -113,6 +122,9 @@ public sealed record ServerCapabilities
     public IReadOnlyList<string> CompletionTriggerCharacters { get; init; } = [];
 
     public bool HasHover { get; init; }
+
+    /// <summary>The server fills in completion items on <c>completionItem/resolve</c>.</summary>
+    public bool ResolvesCompletions { get; init; }
 
     public bool HasDefinition { get; init; }
 

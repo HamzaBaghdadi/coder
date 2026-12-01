@@ -76,7 +76,7 @@ public static class JumpList
             }
 
             var tasks = (IObjectCollection)new EnumerableObjectCollection();
-            tasks.AddObject(Link(exe, NewWindowArgument, "New Window", "Open a new Coder window", exe, 0));
+            tasks.AddObject(Link(exe, NewWindowArgument, "New Window", "Open a new Semi Coder window", exe, 0));
             list.AddUserTasks((IObjectArray)tasks);
             list.CommitList();
         }

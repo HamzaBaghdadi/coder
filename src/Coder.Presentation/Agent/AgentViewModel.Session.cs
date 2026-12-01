@@ -24,8 +24,8 @@ public sealed partial class AgentViewModel
     /// <summary>Commands the chat runs itself, in every chat.</summary>
     private static readonly SlashCommand[] OwnCommands =
     [
-        new("clear", "Start a new chat (this one stays in the history)", null, "Coder"),
-        new("history", "Show the chat history", null, "Coder"),
+        new("clear", "Start a new chat (this one stays in the history)", null, "Semi Coder"),
+        new("history", "Show the chat history", null, "Semi Coder"),
     ];
 
     private int _sessionGeneration;

@@ -15,13 +15,14 @@ public sealed class EditorTabViewModel : TabViewModel
     private static int s_untitledCounter;
 
     private string? _filePath;
+    private Encoding _encoding;
     private IReadOnlyList<DiagnosticMarker> _diagnostics = [];
     private IReadOnlyList<DiffHunk> _lineChanges = [];
 
     public EditorTabViewModel(string? filePath, string text, Encoding encoding)
     {
         _filePath = filePath;
-        Encoding = encoding;
+        _encoding = encoding;
         UntitledName = filePath is null ? $"Untitled-{Interlocked.Increment(ref s_untitledCounter)}" : string.Empty;
         Language = filePath is null ? Languages.PlainText : Languages.FromFileName(filePath);
 
@@ -152,7 +153,15 @@ public sealed class EditorTabViewModel : TabViewModel
 
     public LanguageDefinition Language { get; }
 
-    public Encoding Encoding { get; }
+    /// <summary>How the file is written; set from .editorconfig's charset for a file that is still empty.</summary>
+    public Encoding Encoding
+    {
+        get => _encoding;
+        set => SetProperty(ref _encoding, value);
+    }
+
+    /// <summary>What .editorconfig says about this file (empty when nothing applies).</summary>
+    public Coder.Core.Editing.EditorConfigProperties EditorConfig { get; set; } = new();
 
     public override string? FilePath
     {

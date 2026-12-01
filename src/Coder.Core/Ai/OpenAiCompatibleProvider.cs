@@ -167,7 +167,7 @@ public sealed class OpenAiCompatibleProvider(HttpClient http, AiProviderConfig c
         if (config.Kind == AiProviderKind.OpenRouter)
         {
             request.Headers.TryAddWithoutValidation("HTTP-Referer", Referer);
-            request.Headers.TryAddWithoutValidation("X-Title", "Coder");
+            request.Headers.TryAddWithoutValidation("X-Title", "Semi Coder");
         }
 
         return request;

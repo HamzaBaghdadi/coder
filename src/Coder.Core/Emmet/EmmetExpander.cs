@@ -247,7 +247,7 @@ internal sealed partial class EmmetExpander
         _output.Append('<').Append(name);
         foreach (var attribute in node.Attributes)
         {
-            _output.Append(' ').Append(attribute.Name);
+            _output.Append(' ').Append(_options.Jsx ? attribute.Name switch { "class" => "className", "for" => "htmlFor", var other => other } : attribute.Name);
             if (attribute.Boolean)
             {
                 continue;
@@ -266,8 +266,15 @@ internal sealed partial class EmmetExpander
             _output.Append('"');
         }
 
+        var empty = node.SelfClosing || (EmmetSnippets.Void.Contains(name.ToLowerInvariant()) && node.Children.Count == 0 && node.Text is null);
+        if (empty && _options.Jsx)
+        {
+            _output.Append(" />"); // JSX closes every empty element
+            return;
+        }
+
         _output.Append('>');
-        if (node.SelfClosing || (EmmetSnippets.Void.Contains(name.ToLowerInvariant()) && node.Children.Count == 0 && node.Text is null))
+        if (empty)
         {
             return;
         }

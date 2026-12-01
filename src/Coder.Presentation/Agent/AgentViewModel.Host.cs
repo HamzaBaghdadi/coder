@@ -118,7 +118,7 @@ public sealed partial class AgentViewModel
 
     /// <summary>The proposal side by side in a diff tab: the file now on the left, the agent's version on the right.</summary>
     private void OpenDiff(EditProposalItem item) =>
-        _workspace.Editors.OpenDiff(new DiffTabViewModel(item.Proposal.Path, item.IsNewFile ? "New File" : "Current", item.Proposal.Original ?? string.Empty, "Coder Agent", item.Proposal.Proposed));
+        _workspace.Editors.OpenDiff(new DiffTabViewModel(item.Proposal.Path, item.IsNewFile ? "New File" : "Current", item.Proposal.Original ?? string.Empty, "Semi Coder Agent", item.Proposal.Proposed));
 
     private sealed class ToolHost(AgentViewModel agent) : IAgentToolHost
     {

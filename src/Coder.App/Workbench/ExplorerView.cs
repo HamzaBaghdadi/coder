@@ -380,7 +380,7 @@ public sealed class ExplorerView : DockPanel
         if (item is not null && _workbench.Agent is { } agent)
         {
             items.Add(new Separator());
-            items.Add(Item("Add to Coder Agent Chat", null, () =>
+            items.Add(Item("Add to Semi Coder Agent Chat", null, () =>
             {
                 _workbench.ShowAgent();
                 _ = agent.AddPathsAsync([item.Path]);

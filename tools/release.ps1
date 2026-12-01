@@ -30,7 +30,7 @@ dotnet tool run vpk download github --repoUrl $Repository --token $token -o $rel
 if ($LASTEXITCODE -ne 0) { Write-Output 'No previous release found: this one ships a full package only.' }
 
 dotnet tool run vpk pack --packId Coder --packVersion $version --packDir $publishDir --mainExe Coder.exe `
-  --packTitle Coder --packAuthors 'Hamza Baghdadi' --icon "$root\assets\coder.ico" -o $releasesDir
+  --packTitle 'Semi Coder' --packAuthors 'Hamza Baghdadi' --icon "$root\assets\coder.ico" -o $releasesDir
 if ($LASTEXITCODE -ne 0) { throw 'Packing failed.' }
 Get-ChildItem $releasesDir | Select-Object Name, @{ n = 'MB'; e = { [math]::Round($_.Length / 1MB, 1) } } | Format-Table -AutoSize
 

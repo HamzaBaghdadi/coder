@@ -6,7 +6,7 @@ using System.Runtime.Versioning;
 namespace Coder.App.Services;
 
 /// <summary>
-/// The "Open with Coder" command of Windows 11's first right-click menu (<see cref="Windows11Menu"/>):
+/// The "Open with Semi Coder" command of Windows 11's first right-click menu (<see cref="Windows11Menu"/>):
 /// Coder.exe started by COM with <see cref="Argument"/>, serving File Explorer's <c>IExplorerCommand</c>
 /// without any window. It opens the clicked items in a new Coder, and exits once File Explorer has
 /// left it alone for a while.
@@ -174,7 +174,7 @@ public static class ExplorerMenuServer
         }
     }
 
-    /// <summary>One "Open with Coder" item; File Explorer asks its title, icon and state, then invokes it.</summary>
+    /// <summary>One "Open with Semi Coder" item; File Explorer asks its title, icon and state, then invokes it.</summary>
     [ComVisible(true)]
     public sealed class OpenWithCoderCommand : IExplorerCommand
     {

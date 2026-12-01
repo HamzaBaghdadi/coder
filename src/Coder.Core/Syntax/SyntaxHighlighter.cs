@@ -15,6 +15,7 @@ public sealed class SyntaxHighlighter
     // _endStates[n] is the state after line n. Only the first _endStates.Count lines are known.
     private readonly List<LexState> _endStates = [];
     private readonly List<Token> _scratch = [];
+    private static readonly System.Buffers.SearchValues<char> WordBreaks = System.Buffers.SearchValues.Create(" \t(){}[];,=");
 
     public SyntaxHighlighter(TextDocument document, LanguageDefinition language)
     {
@@ -39,6 +40,55 @@ public sealed class SyntaxHighlighter
         {
             _endStates.Add(endState);
         }
+    }
+
+    /// <summary>
+    /// JSX (.tsx, .jsx): can an element start at this position? Yes among an element's children, and in code
+    /// where an expression starts: after <c>return</c>, <c>(</c>, <c>=&gt;</c>, <c>&amp;&amp;</c>, <c>?</c>…
+    /// Not inside a tag, a string, a comment, or after a name (<c>a.b</c> is code). Emmet uses it.
+    /// </summary>
+    public bool CanStartJsxElement(int line, int column)
+    {
+        if (!Language.Jsx)
+        {
+            return false;
+        }
+
+        var start = StateBefore(line); // first: catching up reuses the scratch list
+        _scratch.Clear();
+        var text = _document.GetLineText(line);
+        var state = _lexer.Tokenize(text.AsSpan(0, Math.Min(column, text.Length)), start, _scratch);
+        if (LineLexer.IsJsxChildren(state))
+        {
+            return true;
+        }
+
+        var inCode = state == LexState.Normal || LineLexer.IsJsxExpression(state);
+        if (!inCode || _scratch.Count > 0 && _scratch[^1].Kind is TokenKind.Comment or TokenKind.String)
+        {
+            return false; // in a tag, a { } expression is code, but a comment or a string isn't
+        }
+
+        // In code: what comes before decides (on this line or the ones above).
+        for (var l = line; l >= 0 && l > line - 50; l--)
+        {
+            var before = (l == line ? text[..Math.Min(column, text.Length)] : _document.GetLineText(l)).TrimEnd();
+            if (before.Length == 0)
+            {
+                continue;
+            }
+
+            var last = before[^1];
+            if (char.IsLetterOrDigit(last) || last is '_' or '$')
+            {
+                var word = before[(before.LastIndexOfAny(WordBreaks) + 1)..];
+                return word is "return" or "yield" or "default" or "else" or "await";
+            }
+
+            return last is '(' or ',' or '=' or ':' or '?' or '&' or '|' or '{' or '[' or '>' or ';' or '}';
+        }
+
+        return false;
     }
 
     public void Detach() => _document.Changed -= OnDocumentChanged;

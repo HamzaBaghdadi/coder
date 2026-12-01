@@ -79,6 +79,7 @@ internal static class LspJson
             TextEdit = textEdit,
             AdditionalTextEdits = ReadEdits(element, "additionalTextEdits"),
             Preselect = Bool(element, "preselect"),
+            Raw = element.Clone(),
         };
     }
 
@@ -145,6 +146,7 @@ internal static class LspJson
             HasCompletion = IsEnabled(caps, "completionProvider"),
             CompletionTriggerCharacters = triggers,
             HasHover = IsEnabled(caps, "hoverProvider"),
+            ResolvesCompletions = caps.TryGetProperty("completionProvider", out var provider) && provider.ValueKind == JsonValueKind.Object && Bool(provider, "resolveProvider"),
             HasDefinition = IsEnabled(caps, "definitionProvider"),
             HasReferences = IsEnabled(caps, "referencesProvider"),
             HasRename = IsEnabled(caps, "renameProvider"),

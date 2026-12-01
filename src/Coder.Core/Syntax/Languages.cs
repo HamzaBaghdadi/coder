@@ -14,6 +14,12 @@ public static class Languages
         Brackets = "",
     };
 
+    // JavaScript and TypeScript words, shared by their JSX variants (.jsx, .tsx). Declared before All, which uses them.
+    private static readonly System.Collections.Frozen.FrozenSet<string> JavaScriptKeywords = Words("async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield");
+    private static readonly System.Collections.Frozen.FrozenSet<string> TypeScriptKeywords = Words("abstract as asserts async await break case catch class const continue declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let module namespace new of override private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield");
+    private static readonly System.Collections.Frozen.FrozenSet<string> TypeScriptTypes = Words("any boolean never number object string symbol unknown bigint");
+    private static readonly System.Collections.Frozen.FrozenSet<string> ScriptConstants = Words("true false null undefined NaN Infinity");
+
     public static IReadOnlyList<LanguageDefinition> All { get; } =
     [
         new()
@@ -27,20 +33,29 @@ public static class Languages
         },
         new()
         {
-            Id = "javascript", DisplayName = "JavaScript", FileExtensions = [".js", ".mjs", ".cjs", ".jsx"], IconColor = "#FACC15",
+            Id = "javascript", DisplayName = "JavaScript", FileExtensions = [".js", ".mjs", ".cjs"], IconColor = "#FACC15",
             LineComment = "//", BlockComment = ("/*", "*/"), MultiLineStringDelimiter = "`", ExtraIdentifierChars = "_$",
-            PascalCaseIsType = true,
-            Keywords = Words("async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield"),
-            Constants = Words("true false null undefined NaN Infinity"),
+            PascalCaseIsType = true, Keywords = JavaScriptKeywords, Constants = ScriptConstants,
         },
         new()
         {
-            Id = "typescript", DisplayName = "TypeScript", FileExtensions = [".ts", ".tsx", ".mts", ".cts"], IconColor = "#60A5FA",
+            // Same id as JavaScript (servers, snippets and settings key on it); the lexer also colors JSX.
+            Id = "javascript", DisplayName = "JavaScript JSX", FileExtensions = [".jsx"], IconColor = "#FACC15",
             LineComment = "//", BlockComment = ("/*", "*/"), MultiLineStringDelimiter = "`", ExtraIdentifierChars = "_$",
-            PascalCaseIsType = true,
-            Keywords = Words("abstract as asserts async await break case catch class const continue declare default delete do else enum export extends finally for from function get if implements import in infer instanceof interface is keyof let module namespace new of override private protected public readonly return satisfies set static super switch this throw try type typeof var void while with yield"),
-            Types = Words("any boolean never number object string symbol unknown bigint"),
-            Constants = Words("true false null undefined NaN Infinity"),
+            PascalCaseIsType = true, Keywords = JavaScriptKeywords, Constants = ScriptConstants, Jsx = true,
+        },
+        new()
+        {
+            Id = "typescript", DisplayName = "TypeScript", FileExtensions = [".ts", ".mts", ".cts"], IconColor = "#60A5FA",
+            LineComment = "//", BlockComment = ("/*", "*/"), MultiLineStringDelimiter = "`", ExtraIdentifierChars = "_$",
+            PascalCaseIsType = true, Keywords = TypeScriptKeywords, Types = TypeScriptTypes, Constants = ScriptConstants,
+        },
+        new()
+        {
+            // Same id as TypeScript (servers, snippets and settings key on it); the lexer also colors JSX.
+            Id = "typescript", DisplayName = "TypeScript JSX", FileExtensions = [".tsx"], IconColor = "#60A5FA",
+            LineComment = "//", BlockComment = ("/*", "*/"), MultiLineStringDelimiter = "`", ExtraIdentifierChars = "_$",
+            PascalCaseIsType = true, Keywords = TypeScriptKeywords, Types = TypeScriptTypes, Constants = ScriptConstants, Jsx = true,
         },
         new()
         {

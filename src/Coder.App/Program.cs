@@ -9,14 +9,14 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        // File Explorer starts Coder this way for Windows 11's "Open with Coder": no window, just the command.
+        // File Explorer starts Coder this way for Windows 11's "Open with Semi Coder": no window, just the command.
         if (OperatingSystem.IsWindows() && ExplorerMenuServer.IsServerLaunch(args))
         {
             return ExplorerMenuServer.Run();
         }
 
         // The installer, updater and uninstaller start Coder just to run these, then it exits. A fresh
-        // install sets nothing up: the first start asks ("Set Up Coder"). Updates keep what was chosen
+        // install sets nothing up: the first start asks ("Set Up Semi Coder"). Updates keep what was chosen
         // (installs from before there was a choice had the command and the menu); uninstalling removes it.
         var app = Velopack.VelopackApp.Build();
         if (OperatingSystem.IsWindows())
@@ -59,7 +59,7 @@ internal static class Program
         return BuildAvaloniaApp(new JsonSettingsStore(settingsPath)).StartWithClassicDesktopLifetime(paths);
     }
 
-    /// <summary>True on the first start after installing: "Set Up Coder" asks how Coder should fit into Windows.</summary>
+    /// <summary>True on the first start after installing: "Set Up Semi Coder" asks how Coder should fit into Windows.</summary>
     public static bool FirstRun { get; private set; }
 
     private enum ShellHook
@@ -93,7 +93,7 @@ internal static class Program
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Security.SecurityException or ArgumentException)
         {
-            // Coder works without it; "Set Up Coder" in the command palette can try again.
+            // Coder works without it; "Set Up Semi Coder" in the command palette can try again.
         }
     }
 

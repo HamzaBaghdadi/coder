@@ -3,11 +3,11 @@ using System.Text.RegularExpressions;
 namespace Coder.Presentation.Services;
 
 /// <summary>
-/// How Coder fits into Windows, chosen in "Set Up Coder" (on first start, and from the command palette).
+/// How Coder fits into Windows, chosen in "Set Up Semi Coder" (on first start, and from the command palette).
 /// </summary>
 /// <param name="AddCommand">A terminal command on the user's PATH (<c>coder .</c>, <c>coder file.ts</c>).</param>
 /// <param name="CommandName">Its name: <c>coder</c> unless the user picks another.</param>
-/// <param name="ExplorerMenu">"Open with Coder" when right-clicking files, folders and folder backgrounds.</param>
+/// <param name="ExplorerMenu">"Open with Semi Coder" when right-clicking files, folders and folder backgrounds.</param>
 /// <param name="ModernMenu">Also in Windows 11's first right-click menu, not only under "Show more options".</param>
 /// <param name="GitEditor">git's editor is Coder (<c>core.editor "coder --wait"</c>).</param>
 public sealed partial record ShellOptions(
@@ -26,7 +26,7 @@ public sealed partial record ShellOptions(
     private static partial Regex CommandNamePattern();
 }
 
-/// <summary>The terminal command, File Explorer's "Open with Coder" and git's editor; implemented by the app (Windows).</summary>
+/// <summary>The terminal command, File Explorer's "Open with Semi Coder" and git's editor; implemented by the app (Windows).</summary>
 public interface IShellIntegration
 {
     bool IsInstalled { get; }
@@ -42,7 +42,7 @@ public interface IShellIntegration
     /// <exception cref="UnauthorizedAccessException">The registry or the folder refused.</exception>
     string Apply(ShellOptions options);
 
-    /// <summary>Puts the command on PATH and adds "Open with Coder" (keeping the chosen name); returns what to tell the user.</summary>
+    /// <summary>Puts the command on PATH and adds "Open with Semi Coder" (keeping the chosen name); returns what to tell the user.</summary>
     string Install();
 
     /// <summary>Takes everything away again; returns what to tell the user.</summary>

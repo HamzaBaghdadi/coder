@@ -214,7 +214,7 @@ public sealed partial class WorkbenchUiTests
             Save(window, "extension-side-bar-view");
 
             // Coder Agent's tab is still first; asking for the view again only shows the running terminal.
-            Button(window, "Coder Agent").Command!.Execute(null);
+            Button(window, "Semi Coder Agent").Command!.Execute(null);
             Assert.Null(workbench.ActiveSecondaryView);
             await workbench.Commands.ExecuteAsync("helper.showView");
             await WaitUntil(() => workbench.ActiveSecondaryView == "helper.view");

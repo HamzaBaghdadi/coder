@@ -187,7 +187,7 @@ public sealed class InlineSuggestionsViewModel : ObservableObject, IDisposable
     public string StatusTip => Status switch
     {
         InlineSuggestionStatus.Off => "Inline suggestions are off. Click to turn them on.",
-        InlineSuggestionStatus.NoModel => "Inline suggestions need a model. Click to pick one (or choose a model for Coder Agent).",
+        InlineSuggestionStatus.NoModel => "Inline suggestions need a model. Click to pick one (or choose a model for Semi Coder Agent).",
         InlineSuggestionStatus.Loading => $"Getting a suggestion from {ModelLabel}… Click to turn inline suggestions off.",
         InlineSuggestionStatus.Failed => $"Inline suggestion failed: {Error} Click to turn inline suggestions off.",
         _ => $"Inline suggestions from {ModelLabel}. Tab accepts, Ctrl+Right accepts a word, Esc dismisses.{(LastOutcome is { } outcome ? " " + outcome : string.Empty)} Click to turn them off.",

@@ -176,7 +176,7 @@ public sealed class WorkspaceCheckpoints(string folder) : IDisposable
             $"--git-dir={GitDir(root)}", $"--work-tree={root}",
             "-c", "core.quotepath=false", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false", "-c", "core.longpaths=true",
             "-c", "core.fsmonitor=false", "-c", "core.hooksPath=", "-c", "gc.auto=0", "-c", "commit.gpgsign=false",
-            "-c", "user.name=Coder", "-c", "user.email=checkpoints@coder.local", "-c", "advice.addEmbeddedRepo=false",
+            "-c", "user.name=Semi Coder", "-c", "user.email=checkpoints@coder.local", "-c", "advice.addEmbeddedRepo=false",
         ];
         foreach (var argument in (string[])[.. settings, .. arguments])
         {

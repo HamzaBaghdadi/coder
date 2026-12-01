@@ -88,7 +88,7 @@ public sealed class DebugSession : IAsyncDisposable
         _capabilities = await _connection.RequestAsync("initialize", new JsonObject
         {
             ["clientID"] = "coder",
-            ["clientName"] = "Coder",
+            ["clientName"] = "Semi Coder",
             ["adapterID"] = _adapter.Type,
             ["locale"] = "en",
             ["linesStartAt1"] = true,

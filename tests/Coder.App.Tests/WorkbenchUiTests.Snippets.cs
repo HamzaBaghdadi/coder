@@ -78,14 +78,15 @@ public sealed partial class WorkbenchUiTests
 
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
-            Assert.Equal("namespace Shop;\n\npublic sealed class Invoice\n{\n\tpublic int Value { get; set; }\n}", tab.Document.GetText().ReplaceLineEndings("\n"));
+            // The snippet is written with a tab; it follows the editor's indentation (spaces) when inserted.
+            Assert.Equal("namespace Shop;\n\npublic sealed class Invoice\n{\n    public int Value { get; set; }\n}", tab.Document.GetText().ReplaceLineEndings("\n"));
             Assert.Equal("Invoice", tab.Document.GetText(tab.Editor.Selection.Start, tab.Editor.Selection.Length));
 
             window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal("int", tab.Document.GetText(tab.Editor.Selection.Start, tab.Editor.Selection.Length));
             Type("decimal");
-            Assert.Contains("\tpublic decimal Value { get; set; }", tab.Document.GetText(), StringComparison.Ordinal);
+            Assert.Contains("    public decimal Value { get; set; }", tab.Document.GetText(), StringComparison.Ordinal);
 
             // Markdown has no C# snippets: nothing opens.
             await workbench.OpenFileAsync(notes);

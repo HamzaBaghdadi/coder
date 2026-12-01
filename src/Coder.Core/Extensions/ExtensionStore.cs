@@ -65,7 +65,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
     /// </summary>
     public static readonly IReadOnlyDictionary<string, string> Retired = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ["coder.error-lens"] = "Error Lens is now built into Coder (Settings → Error Lens).",
+        ["coder.error-lens"] = "Error Lens is now built into Semi Coder (Settings → Error Lens).",
     };
 
     /// <summary>Removes installed extensions that Coder now does itself; returns why, one line each.</summary>
@@ -130,7 +130,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            throw new ExtensionException($"Coder couldn't remember that change: {exception.Message}", exception);
+            throw new ExtensionException($"Semi Coder couldn't remember that change: {exception.Message}", exception);
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -235,7 +235,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
         try
         {
             Extract(package, staging);
-            var extension = Read(staging) ?? throw new ExtensionException($"{listing.DisplayName} isn't an extension Coder can read (it has no package.json).");
+            var extension = Read(staging) ?? throw new ExtensionException($"{listing.DisplayName} isn't an extension Semi Coder can read (it has no package.json).");
             if (!string.Equals(extension.Id, listing.Id, StringComparison.OrdinalIgnoreCase))
             {
                 throw new ExtensionException($"{listing.DisplayName} wasn't installed: the package is {extension.Id}, not {listing.Id}.");
@@ -327,7 +327,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
             response.EnsureSuccessStatusCode();
             if (response.Content.Headers.ContentLength > MaxPackageBytes)
             {
-                throw new ExtensionException("The package is larger than 64 MB, which is more than an extension Coder can use needs.");
+                throw new ExtensionException("The package is larger than 64 MB, which is more than an extension Semi Coder can use needs.");
             }
 
             await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
@@ -340,7 +340,7 @@ public sealed class ExtensionStore(string folder, HttpClient http)
                 written += read;
                 if (written > MaxPackageBytes)
                 {
-                    throw new ExtensionException("The package is larger than 64 MB, which is more than an extension Coder can use needs.");
+                    throw new ExtensionException("The package is larger than 64 MB, which is more than an extension Semi Coder can use needs.");
                 }
 
                 await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);

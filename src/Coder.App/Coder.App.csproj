@@ -5,6 +5,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <AssemblyName>Coder</AssemblyName>
+    <!-- The name people see (Task Manager, the file's properties); Coder.exe keeps its name for installs and the PATH command. -->
+    <AssemblyTitle>Semi Coder</AssemblyTitle>
     <RootNamespace>Coder.App</RootNamespace>
     <ApplicationIcon Condition="Exists('..\..\assets\coder.ico')">..\..\assets\coder.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>

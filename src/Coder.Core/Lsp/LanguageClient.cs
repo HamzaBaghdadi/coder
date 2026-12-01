@@ -174,6 +174,18 @@ public sealed class LanguageClient : IAsyncDisposable
         return LspJson.ReadCompletion(result);
     }
 
+    /// <summary><c>completionItem/resolve</c>: the item with what the server left out of the list (an auto-import's edit).</summary>
+    public async Task<CompletionItem?> ResolveCompletionAsync(CompletionItem item, CancellationToken cancellationToken)
+    {
+        if (item.Raw is not { } raw)
+        {
+            return null;
+        }
+
+        var result = await _connection.RequestAsync("completionItem/resolve", JsonNode.Parse(raw.GetRawText()), cancellationToken).ConfigureAwait(false);
+        return result.ValueKind == JsonValueKind.Object ? LspJson.ReadCompletionItem(result) : null;
+    }
+
     public async Task<IReadOnlyList<Location>> DefinitionAsync(string path, TextPosition position, CancellationToken cancellationToken)
     {
         var result = await _connection.RequestAsync("textDocument/definition", LspJson.PositionParams(path, position), cancellationToken).ConfigureAwait(false);
@@ -303,7 +315,7 @@ public sealed class LanguageClient : IAsyncDisposable
     {
         ["initializationOptions"] = InitializationOptions is null ? null : JsonNode.Parse(InitializationOptions),
         ["processId"] = Environment.ProcessId,
-        ["clientInfo"] = new JsonObject { ["name"] = "Coder" },
+        ["clientInfo"] = new JsonObject { ["name"] = "Semi Coder" },
         ["rootUri"] = DocumentUri.FromPath(_rootPath),
         ["rootPath"] = _rootPath,
         ["workspaceFolders"] = WorkspaceFolders(),
@@ -341,6 +353,7 @@ public sealed class LanguageClient : IAsyncDisposable
                         ["documentationFormat"] = new JsonArray("markdown", "plaintext"),
                         ["labelDetailsSupport"] = true,
                         ["preselectSupport"] = true,
+                        ["resolveSupport"] = new JsonObject { ["properties"] = new JsonArray("documentation", "detail", "additionalTextEdits") },
                     },
                     ["completionItemKind"] = new JsonObject { ["valueSet"] = new JsonArray(Enumerable.Range(1, 25).Select(i => (JsonNode)i).ToArray()) },
                 },

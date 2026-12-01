@@ -146,14 +146,18 @@ public sealed partial class EditorState
 
         var closer = '\0';
         var opensBlock = before.Length > 0 && TryGetClosingBracket(before[^1], out closer);
-        if (!opensBlock)
+
+        // Between a start tag and its end tag (HTML, XML, JSX): <div>|</div> opens up like a block.
+        var betweenTags = (Language.MarkupTags || Language.Jsx) && before.EndsWith('>') && !before.EndsWith("/>", StringComparison.Ordinal)
+            && after.StartsWith("</", StringComparison.Ordinal) && before.LastIndexOf('<') is var open and >= 0 && open + 1 < before.Length && before[open + 1] != '/';
+        if (!opensBlock && !betweenTags)
         {
             ReplaceSelection("\n" + indent);
             return;
         }
 
         var inner = "\n" + indent + Options.IndentUnit;
-        var closesBlock = after.Length > 0 && after[0] == closer;
+        var closesBlock = betweenTags || (after.Length > 0 && after[0] == closer);
         Edit(edit =>
         {
             var insertion = closesBlock ? inner + "\n" + indent : inner;

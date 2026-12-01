@@ -58,6 +58,19 @@ public sealed class LanguageClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_completion_item_is_resolved_for_its_auto_import()
+    {
+        Assert.True(_client.Capabilities.ResolvesCompletions);
+        var listed = new CompletionItem { Label = "useState", Raw = System.Text.Json.JsonDocument.Parse("""{"label":"useState","data":{"id":42}}""").RootElement };
+        var resolved = await _client.ResolveCompletionAsync(listed, TestContext.Current.CancellationToken);
+        Assert.Equal("import { useState } from \"react\";\n", Assert.Single(resolved!.AdditionalTextEdits).NewText);
+        Assert.Equal(new TextPosition(0, 0), resolved.AdditionalTextEdits[0].Range.Start);
+
+        var listedFromServer = Assert.Single((await _client.CompletionAsync(FilePath, new TextPosition(3, 6), null, TestContext.Current.CancellationToken)).Items);
+        Assert.Equal("Println", listedFromServer.Raw!.Value.GetProperty("label").GetString()); // kept as sent, to send back
+    }
+
+    [Fact]
     public async Task Completion_items_keep_edits_snippets_and_details()
     {
         var list = await _client.CompletionAsync(FilePath, new TextPosition(3, 6), ".", TestContext.Current.CancellationToken);
@@ -172,7 +185,7 @@ public sealed class LanguageClientTests : IAsyncLifetime
 
             Connection.OnRequest("initialize", _ => JsonNode.Parse("""
                 {"capabilities":{"textDocumentSync":{"openClose":true,"change":2},
-                 "completionProvider":{"triggerCharacters":["."]},"hoverProvider":true,"definitionProvider":{}}}
+                 "completionProvider":{"triggerCharacters":["."],"resolveProvider":true},"hoverProvider":true,"definitionProvider":{}}}
                 """));
             Connection.OnRequest("shutdown", _ => null);
             Connection.OnRequest("textDocument/completion", p =>
@@ -183,6 +196,17 @@ public sealed class LanguageClientTests : IAsyncLifetime
                      "textEdit":{"range":{"start":{"line":3,"character":5},"end":{"line":3,"character":6}},"newText":"Println(${1:a ...any})"},
                      "additionalTextEdits":[{"range":{"start":{"line":1,"character":0},"end":{"line":1,"character":0}},"newText":"import \"fmt\"\n"}]}]}
                     """);
+            });
+            // Like TypeScript's server: an auto-import's edit only comes when the item is resolved, keyed by its data.
+            Connection.OnRequest("completionItem/resolve", p =>
+            {
+                var item = JsonNode.Parse(p.GetRawText())!.AsObject();
+                if (item["data"]?["id"]?.GetValue<int>() == 42)
+                {
+                    item["additionalTextEdits"] = JsonNode.Parse("""[{"range":{"start":{"line":0,"character":0},"end":{"line":0,"character":0}},"newText":"import { useState } from \"react\";\n"}]""");
+                }
+
+                return item;
             });
             Connection.OnRequest("textDocument/definition", _ =>
             {

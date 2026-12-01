@@ -107,9 +107,9 @@ public sealed class UpdatesViewModel : ObservableObject, IDisposable
     public string StatusText => State switch
     {
         UpdateState.Checking => "Checking for updates…",
-        UpdateState.Downloading => $"Downloading Coder {Version}… {Progress}%",
+        UpdateState.Downloading => $"Downloading Semi Coder {Version}… {Progress}%",
         UpdateState.Ready => $"Restart to update to {Version}",
-        UpdateState.UpToDate => $"Coder {CurrentVersion} is the latest version.",
+        UpdateState.UpToDate => $"Semi Coder {CurrentVersion} is the latest version.",
         UpdateState.Failed => $"Couldn't check for updates: {_error}",
         UpdateState.NotInstalled => "Updates work in the installed app (this build runs from source).",
         _ => string.Empty,

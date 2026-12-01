@@ -44,7 +44,7 @@ public sealed partial class CommitAvatars(HttpClient http)
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/commits/{hash}");
-            request.Headers.UserAgent.ParseAdd("Coder");
+            request.Headers.UserAgent.ParseAdd("SemiCoder");
             request.Headers.Accept.ParseAdd("application/vnd.github+json");
             using var response = await http.SendAsync(request, cancellationToken);
             if (!response.IsSuccessStatusCode)

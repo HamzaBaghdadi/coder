@@ -181,6 +181,11 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
         var caret = tab.Editor.Selection.Start;
         var start = ReplaceStart(item, tab);
         var text = item.TextEdit?.NewText ?? item.InsertText ?? item.Label;
+        if (item.IsSnippet && tab.Editor.Options.InsertSpaces && text.Contains('\t', StringComparison.Ordinal))
+        {
+            text = SpacesForTabs(text, tab.Editor.Options.IndentUnit); // a snippet's indentation follows the file's
+        }
+
         var expansion = item.IsSnippet ? Snippet.Expand(text, Variables(tab, start, caret)) : new Snippet.Expansion(text, text.Length, 0);
         var indent = LineIndent(tab, caret);
         int Indented(int offset) => Shift(expansion.Text, offset, indent);
@@ -194,8 +199,54 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
 
         Close();
         var selectionStart = Indented(expansion.SelectionStart);
+        var before = item.Resolve is not null && item.AdditionalTextEdits.Count == 0 ? document.GetText(0, start) : null;
         tab.Editor.InsertCompletion(start, indented, selectionStart, Indented(expansion.SelectionStart + expansion.SelectionLength) - selectionStart, additional, tabStops);
+        if (before is not null)
+        {
+            _ = AddResolvedEditsAsync(tab, item, before);
+        }
     }
+
+    /// <summary>
+    /// The rest of an item the server fills in on resolve: TypeScript's auto-import (<c>React</c> adds
+    /// <c>import React from "react"</c>). The word is in already; the import follows when the server answers,
+    /// if the text above the word is still as it was (the edits are placed by it).
+    /// </summary>
+    private static async Task AddResolvedEditsAsync(EditorTabViewModel tab, CompletionItem item, string before)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        if (await item.Resolve!(timeout.Token) is not { AdditionalTextEdits.Count: > 0 } resolved)
+        {
+            return;
+        }
+
+        var document = tab.Document;
+        if (document.Length < before.Length || document.GetText(0, before.Length) != before)
+        {
+            return; // changed above the word meanwhile: the edits would land in the wrong place
+        }
+
+        var edits = resolved.AdditionalTextEdits
+            .Select(e => (Start: document.GetOffset(e.Range.Start), End: document.GetOffset(e.Range.End), e.NewText))
+            .ToList();
+        if (edits.All(e => e.End <= before.Length))
+        {
+            tab.Editor.ApplyEdits(edits);
+        }
+    }
+
+    /// <summary>Each line's leading tabs as the editor's indent unit (snippets are written with tabs).</summary>
+    private static string SpacesForTabs(string text, string unit) =>
+        string.Join('\n', text.Split('\n').Select(line =>
+        {
+            var tabs = 0;
+            while (tabs < line.Length && line[tabs] == '\t')
+            {
+                tabs++;
+            }
+
+            return tabs == 0 ? line : string.Concat(Enumerable.Repeat(unit, tabs)) + line[tabs..];
+        }));
 
     public void Dispose() => Close();
 
@@ -370,7 +421,7 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
     // Emmet ---------------------------------------------------------------------------------------
 
     /// <summary>Emmet works in HTML files, where text typed outside tags is element content.</summary>
-    private static bool SupportsEmmet(EditorTabViewModel tab) => tab.Language.Id == "html";
+    private static bool SupportsEmmet(EditorTabViewModel tab) => tab.Language.Id == "html" || tab.Language.Jsx;
 
     private static EmmetCompletions Emmet(EditorTabViewModel tab, int caret)
     {
@@ -382,7 +433,18 @@ public sealed class CompletionViewModel : ObservableObject, IDisposable
         var start = Math.Max(0, caret - EmmetContextLength);
         var options = tab.Editor.Options;
         var indent = options.InsertSpaces ? new string(' ', options.TabSize) : "\t";
-        return EmmetEngine.Complete(tab.Document.GetText(start, caret - start), tab.Document.GetPosition(caret), new EmmetOptions(indent));
+        var position = tab.Document.GetPosition(caret);
+        if (tab.Language.Jsx)
+        {
+            // .tsx/.jsx: only where an element can go (among children, after "return (", "=>"…), never in plain code.
+            var line = tab.Document.GetLineText(position.Line)[..position.Column];
+            if (EmmetEngine.Extract(line) is not { } found || !tab.Highlighter.CanStartJsxElement(position.Line, found.Start))
+            {
+                return EmmetCompletions.None;
+            }
+        }
+
+        return EmmetEngine.Complete(tab.Document.GetText(start, caret - start), position, new EmmetOptions(indent, tab.Language.Jsx));
     }
 
     // Snippets ------------------------------------------------------------------------------------

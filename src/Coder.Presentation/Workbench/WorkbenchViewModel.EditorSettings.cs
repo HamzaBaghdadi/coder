@@ -91,12 +91,13 @@ public sealed partial class WorkbenchViewModel
         }
 
         var edits = new List<(int Start, int End, string Text)>();
-        if (Settings.TrimTrailingWhitespace)
+        // .editorconfig, when it says, decides for this file; the user's settings otherwise.
+        if (tab.EditorConfig.TrimTrailingWhitespace ?? Settings.TrimTrailingWhitespace)
         {
             edits.AddRange(Indentation.TrimTrailingWhitespace(tab.Document));
         }
 
-        if (Settings.InsertFinalNewline)
+        if (tab.EditorConfig.InsertFinalNewline ?? Settings.InsertFinalNewline)
         {
             edits.AddRange(Indentation.InsertFinalNewline(tab.Document));
         }

@@ -40,7 +40,7 @@ public sealed class SettingsSyncService : IDisposable
     public const string MarkerFile = "coder-settings-sync.md";
     public const string SettingsFile = "settings.json";
     public const string ExtensionsFile = "extensions.json";
-    public const string GistDescription = "Coder Settings Sync: settings and extensions synced by Coder (github.com/HamzaBaghdadi/coder)";
+    public const string GistDescription = "Semi Coder Settings Sync: settings and extensions synced by Semi Coder (github.com/HamzaBaghdadi/coder)";
 
     private const int MaxBackups = 10;
 
@@ -100,7 +100,7 @@ public sealed class SettingsSyncService : IDisposable
     public string StatePath => Path.Combine(_folder, "state.json");
 
     public Task<DeviceCode> BeginSignInAsync(CancellationToken cancellationToken = default) =>
-        IsConfigured ? _flow.StartAsync(cancellationToken) : throw new SyncException("This build of Coder has no GitHub app to sign in with.");
+        IsConfigured ? _flow.StartAsync(cancellationToken) : throw new SyncException("This build of Semi Coder has no GitHub app to sign in with.");
 
     /// <summary>Waits for the user to enter the code on GitHub, then remembers the account (the token encrypted).</summary>
     public async Task<string> CompleteSignInAsync(DeviceCode code, CancellationToken cancellationToken = default)
@@ -543,12 +543,12 @@ public sealed class SettingsSyncService : IDisposable
     }
 
     private const string MarkerText = """
-        # Coder Settings Sync
+        # Semi Coder Settings Sync
 
-        This secret gist is where [Coder](https://github.com/HamzaBaghdadi/coder) keeps your settings
+        This secret gist is where [Semi Coder](https://github.com/HamzaBaghdadi/coder) keeps your settings
         (`settings.json`) and the list of extensions you installed (`extensions.json`), so they follow you
-        to every machine you sign in on. Coder rewrites it as you change things; deleting it turns the
-        synced copy off until Coder creates a new one.
+        to every machine you sign in on. Semi Coder rewrites it as you change things; deleting it turns the
+        synced copy off until Semi Coder creates a new one.
         """;
 }
 

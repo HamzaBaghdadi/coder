@@ -75,7 +75,7 @@ public sealed class AgentProvidersView : DockPanel
                     new TextBlock { Text = "Providers", Classes = { "title" } },
                     new TextBlock
                     {
-                        Text = "Coder Agent talks to the AI services you choose, with your own keys. Keys are encrypted for your Windows account and kept out of settings.json.",
+                        Text = "Semi Coder Agent talks to the AI services you choose, with your own keys. Keys are encrypted for your Windows account and kept out of settings.json.",
                         TextWrapping = TextWrapping.Wrap,
                         FontSize = Typography.SmallSize,
                         Foreground = Palette.TextSecondary,

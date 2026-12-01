@@ -44,10 +44,10 @@ public sealed class ChatHistoryRow
 
 /// <summary>Who a chat view talks to and where its history goes: Coder Agent, or one extension agent's own view.</summary>
 /// <param name="Scope">Its history's scope (<see cref="ChatHistoryStore.CoderAgentScope"/>, or the view's id).</param>
-/// <param name="Title">Shown in its header ("Coder Agent", "Claude Code").</param>
+/// <param name="Title">Shown in its header ("Semi Coder Agent", "Claude Code").</param>
 public sealed record AgentChatOptions(string Scope, string Title)
 {
-    public static AgentChatOptions CoderAgent { get; } = new(ChatHistoryStore.CoderAgentScope, "Coder Agent");
+    public static AgentChatOptions CoderAgent { get; } = new(ChatHistoryStore.CoderAgentScope, "Semi Coder Agent");
 
     /// <summary>The only agent this chat talks to (an extension's agent view); null for Coder Agent, which picks.</summary>
     public string? AgentId { get; init; }

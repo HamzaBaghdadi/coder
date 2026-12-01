@@ -137,7 +137,7 @@ public sealed class AgentLoop(IChatProvider provider, AgentToolbox? tools)
     {
         var os = OperatingSystem.IsWindows() ? "Windows (commands run in PowerShell)" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
         var prompt = new System.Text.StringBuilder();
-        prompt.Append("You are Coder Agent, an expert software engineer working inside the Coder code editor. ");
+        prompt.Append("You are Semi Coder Agent, an expert software engineer working inside the Semi Coder code editor. ");
         prompt.Append("Answer clearly and concisely in Markdown; put code in fenced blocks with a language.\n");
         prompt.Append($"Operating system: {os}. Today is {DateTime.Now:yyyy-MM-dd}.\n");
         if (workspaceRoot is null)

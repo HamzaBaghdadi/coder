@@ -6,7 +6,7 @@ namespace Coder.Presentation.Agent;
 /// </summary>
 /// <param name="Id">Unique among agents ("claude-code.agent").</param>
 /// <param name="Name">Shown in the picker and on the model button ("Claude Code").</param>
-/// <param name="Source">Who brings it ("Claude Code for Coder"), shown beside the name.</param>
+/// <param name="Source">Who brings it ("Claude Code for Semi Coder"), shown beside the name.</param>
 public sealed record AgentServer(string Id, string Name, string Program, IReadOnlyList<string> Arguments, string Source)
 {
     /// <summary>The extension it comes from, if any (removed with it).</summary>

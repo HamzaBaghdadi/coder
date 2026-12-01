@@ -233,7 +233,7 @@ public sealed class GistClient(HttpClient http, string token, string apiBase = "
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 // Not GitHub's answer (no request id): a firewall or proxy in between. The sign-in is fine.
-                throw new SyncException("GitHub couldn't be reached: something on this network answered instead. Coder tries again on the next sync.");
+                throw new SyncException("GitHub couldn't be reached: something on this network answered instead. Semi Coder tries again on the next sync.");
             }
 
             if (!response.IsSuccessStatusCode)

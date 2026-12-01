@@ -246,7 +246,7 @@ public sealed class DebugViewModel : ObservableObject
             if (adapter is null)
             {
                 _workbench.StatusBar.Message = adapters.Count == 0
-                    ? "No debugger installed. Install one from Extensions (C# for Coder debugs .NET)."
+                    ? "No debugger installed. Install one from Extensions (C# for Semi Coder debugs .NET)."
                     : "Open a file of the program to debug (several debuggers are installed).";
                 return;
             }

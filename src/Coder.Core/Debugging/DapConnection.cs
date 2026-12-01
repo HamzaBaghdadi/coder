@@ -185,7 +185,7 @@ public sealed class DapConnection : IDisposable
                 success = body is not null;
             }
 
-            message = success ? null : $"Coder doesn't support {command}.";
+            message = success ? null : $"Semi Coder doesn't support {command}.";
         }
         catch (Exception exception) when (exception is IOException or InvalidOperationException or DebugAdapterException)
         {

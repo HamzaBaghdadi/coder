@@ -140,7 +140,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
     {
         if (!IsAvailable)
         {
-            _notify("Settings Sync isn't available in this build of Coder (it has no GitHub app to sign in with).");
+            _notify("Settings Sync isn't available in this build of Semi Coder (it has no GitHub app to sign in with).");
             return;
         }
 
@@ -159,7 +159,7 @@ public sealed class SettingsSyncViewModel : ObservableObject, IDisposable
             StatusText = $"Enter {code.UserCode} on {code.VerificationUri.Host}{code.VerificationUri.AbsolutePath} to sign in.";
             if (!await _dialogs.ConfirmAsync(
                     $"Sign in with GitHub: {code.UserCode}",
-                    $"Enter the code {code.UserCode} on GitHub to let Coder sync your settings and extensions through a secret gist in your account. Coder copies the code and opens {code.VerificationUri} for you.",
+                    $"Enter the code {code.UserCode} on GitHub to let Semi Coder sync your settings and extensions through a secret gist in your account. Semi Coder copies the code and opens {code.VerificationUri} for you.",
                     "Copy Code and Open GitHub"))
             {
                 _notify("Sign-in cancelled.");

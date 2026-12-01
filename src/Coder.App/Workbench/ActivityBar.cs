@@ -108,7 +108,7 @@ public sealed class ActivityBar : Border
     public static ActivityBar Secondary(WorkbenchViewModel workbench)
     {
         var bar = new ActivityBar(isSecondary: true, () => workbench.Settings.SecondaryActivityBarOrder, ids => workbench.SaveActivityBarOrder(true, ids));
-        bar.AddItem("agent", Glyph(Icons.Sparkle), "Coder Agent", new RelayCommand(() => workbench.ToggleSecondaryView(null)),
+        bar.AddItem("agent", Glyph(Icons.Sparkle), "Semi Coder Agent", new RelayCommand(() => workbench.ToggleSecondaryView(null)),
             () => workbench.IsSecondarySideBarVisible && workbench.ActiveSecondaryView is null, workbench);
 
         void Sync()

@@ -9,7 +9,7 @@ namespace Coder.App.Services;
 
 /// <summary>
 /// Coder in Windows, like VS Code: a terminal command (<c>coder</c>, <c>coder .</c>, <c>coder file.ts</c>,
-/// <c>coder --wait</c>) under a name the user picks, "Open with Coder" when right-clicking a file, a folder
+/// <c>coder --wait</c>) under a name the user picks, "Open with Semi Coder" when right-clicking a file, a folder
 /// or a folder's background (optionally in Windows 11's first menu too), and Coder as git's editor. Each
 /// is optional (<see cref="ShellOptions"/>, saved next to the scripts). Everything is per user
 /// (HKEY_CURRENT_USER and the user's PATH), so it needs no administrator rights.
@@ -17,7 +17,7 @@ namespace Coder.App.Services;
 [SupportedOSPlatform("windows")]
 public sealed class ShellIntegration : IShellIntegration
 {
-    public const string MenuText = "Open with Coder";
+    public const string MenuText = "Open with Semi Coder";
     private const string Verb = "Coder";
     private const string OptionsFile = "windows-integration.json";
     private static readonly string[] MenuKeys = [@"Software\Classes\*\shell", @"Software\Classes\Directory\shell", @"Software\Classes\Directory\Background\shell", @"Software\Classes\Drive\shell"];
@@ -157,12 +157,12 @@ public sealed class ShellIntegration : IShellIntegration
         }
         else if (options.GitEditor)
         {
-            done.Add("git opens commit messages and rebases in Coder");
+            done.Add("git opens commit messages and rebases in Semi Coder");
         }
 
         SaveOptions(options);
         Broadcast();
-        var message = done.Count == 0 ? "Coder isn't set up in Windows: no command, no menu." : $"Set up: {string.Join("; ", done)}.";
+        var message = done.Count == 0 ? "Semi Coder isn't set up in Windows: no command, no menu." : $"Set up: {string.Join("; ", done)}.";
         return warning is null ? message : $"{message} {warning}";
     }
 
@@ -286,7 +286,7 @@ public sealed class ShellIntegration : IShellIntegration
         }
         catch (Exception exception) when (exception is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            return on ? "git isn't installed, so it can't use Coder as its editor." : null;
+            return on ? "git isn't installed, so it can't use Semi Coder as its editor." : null;
         }
     }
 
