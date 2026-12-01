@@ -36,7 +36,7 @@ Get-ChildItem $releasesDir | Select-Object Name, @{ n = 'MB'; e = { [math]::Roun
 
 if ($Publish) {
   dotnet tool run vpk upload github --repoUrl $Repository --token $token -o $releasesDir `
-    --publish --releaseName "Coder $version" --tag "v$version"
+    --publish --releaseName "Semi Coder $version" --tag "v$version"
   if ($LASTEXITCODE -ne 0) { throw 'Upload failed.' }
   Write-Output "Published: $Repository/releases/tag/v$version"
 }
